@@ -14,13 +14,13 @@ Status: **to review** = implemented and checked, waiting for review; **planned**
 | [T#59](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/59) | Robert Way missing from the analysts of submission 589 | Added to `analysts` in the G-04 `submission_info.csv` | `t059_analysts` | to review |
 | [T#42](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/42) | `.ipynb_checkpoints` in the zips (G-01, G-11, C-01, C global) | Zips are built from a list of files | copy step, writer | to review |
 | [T#43](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/43) | 3D geometries (G, C, I) | z coordinate dropped; 2D coordinates unchanged (checked) | `t043_2d` | to review |
-| new (issue to open) | Shapefiles in ISO-8859-1, can't hold the repaired names | Shapefiles in UTF-8 | `new_shp_utf8` | to review |
+| [T#66](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/66) | Shapefiles in ISO-8859-1, can't hold the repaired names | Shapefiles in UTF-8 | `t066_shp_utf8` | to review |
 | [T#49](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/49) | Every zip has a `README.md`: unzipping several into one folder overwrites it | README named after its zip (D3) | `t049_readme_names` | to review |
 | D6 | (no issue) | Regions zip renamed `RGI2000-v7.1-regions.zip`, content unchanged | writer | to review |
-| new (issue to open) | 328 garbled glacier names: 183 UTF-8 read as Latin-1 (regions 03, 08, 10, 12), 145 DOS code page read as Latin-1 (region 11) | Repair the encoding | - | planned (phase 2) |
-| new | `aspect_sec` stored as float in G-04, G-12, G-19 | Store as int, as elsewhere | - | planned (phase 2) |
-| [T#41](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/41) | RGI6 link files wrong | Corrected links of November 2023, in their own format (no index column, adds `rgi7_reg`, `rgi6_reg`; D13), plus the global links file in `global_files/attributes/` (D14) | - | planned (phase 2) |
-| [T#48](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/48) | Invalid geometries: 7 C outlines (01, 13 ×3, 14, 15, 18) with a tiny nested second part; all G outlines are valid | Drop the nested part (`make_valid`), one Polygon each | - | planned (phase 2) |
+| [T#66](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/66) | 328 garbled glacier names: 183 UTF-8 read as Latin-1 (regions 03, 08, 10, 12), 145 DOS code page read as Latin-1 (region 11) | Encoding repaired, letters kept as submitted (Cyrillic too) | `t066_names_encoding` | to review |
+| D16 | `aspect_sec` stored as float in G-04, G-12, G-19 | Stored as int, as elsewhere (values unchanged) | `new_aspect_sec_int` | to review |
+| [T#41](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/41) | RGI6 link files wrong | Corrected links of November 2023, in their own format (no index column, adds `rgi7_reg`, `rgi6_reg`; D13), plus the global links file in `global_files/attributes/` (D14) | `t041_rgi6_links` | to review |
+| [T#48](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/48) | Invalid geometries: 7 C outlines (01, 13 ×3, 14, 15, 18) with a tiny nested second part; all G outlines are valid | Drop the nested part (`make_valid`), one valid Polygon each, same area | `t048_valid_c` | to review |
 | [R#1](https://github.com/GLIMS-RGI/rgi71_scripts/issues/1) | Topography from 2023 | Topographic attributes and hypsometry of G from RGITOPO 2026.1 | - | planned (phase 3) |
 | [T#54](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/54) | No topography for the C product | Topographic attributes and hypsometry for C | - | planned (phase 3) |
 | [T#44](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/44) | No `src_date` for the C product | Date from the member glaciers (rule to decide, D9) | - | planned (phase 3) |

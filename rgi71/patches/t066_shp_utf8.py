@@ -1,9 +1,10 @@
-"""Shapefiles in UTF-8 instead of ISO-8859-1 (no issue yet: part of the
-garbled-names issue to open). Needed before repairing the names, some of
-which are Cyrillic. The longest text value is 50 bytes in UTF-8, so the
-80-byte .dbf fields are wide enough (checked 2026-12-07).
+"""T#66 (format part): shapefiles in UTF-8 instead of ISO-8859-1.
+
+Needed for the repaired names (t066_names_encoding), some of which are
+Cyrillic. The longest text value is 50 bytes in UTF-8, so the 80-byte .dbf
+fields are wide enough (checked 2026-12-07).
 """
-ISSUE = 'new'
+ISSUE = 'T#66'
 TITLE = 'Shapefiles encoded in UTF-8'
 SECTION = 'format'
 CHANGELOG = """

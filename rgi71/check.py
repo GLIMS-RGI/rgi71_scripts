@@ -12,6 +12,7 @@ Status of a result row:
 """
 import io
 import json
+import re
 import struct
 import zipfile
 
@@ -23,7 +24,7 @@ import shapely
 from . import config as cfg
 from . import tables
 from .build import Build
-from .write import global_attributes_zip, global_zip, region_zip, regions_zip
+from .write import global_attributes_zip, global_links_zip, global_zip, region_zip, regions_zip
 
 # Side CSVs compared value by value when they differ, with their key column
 KEYED_SIDE_CSV = {'submission_info.csv': 'subm_id', 'hypsometry.csv': 'rgi_id'}
@@ -35,6 +36,29 @@ def normalize_70(name, data):
     if name.endswith('metadata.json'):
         data = data.replace(f'RGI {cfg.VERSION_IN}'.encode(), f'RGI {cfg.VERSION_OUT}'.encode())
     return data
+
+
+# A bulk entry "type of <column>: ..." (file attributes.csv) says that a patch changed how a
+# column is written (1.0 -> 1) without changing its values
+TYPE_CHANGE = re.compile(r'type of (\w+): ')
+
+
+def _same_number(a, b):
+    try:
+        return float(a) == float(b)
+    except ValueError:
+        return False
+
+
+def split_type_changes(diffs, bulk):
+    """Split cell differences of attributes.csv into those explained by a type change
+    (column logged with "type of <column>:", same numeric value) and the rest."""
+    entries = bulk.loc[(bulk['file'] == 'attributes.csv') & bulk['description'].str.match(TYPE_CHANGE)]
+    cols = {TYPE_CHANGE.match(d).group(1) for d in entries['description']}
+    typed, rest = [], []
+    for d in diffs:
+        (typed if d[1] in cols and _same_number(d[2], d[3]) else rest).append(d)
+    return typed, rest, entries
 
 
 def cell_diffs(a, b, key):
@@ -171,7 +195,14 @@ def check_region(root, product, reg):
     if list(t70.columns) != list(t71.columns):
         add('attributes.csv', 'FAIL', f'columns differ: {list(t70.columns)} vs {list(t71.columns)}')
     else:
-        add_explained('attributes.csv', cell_diffs(t70, t71, 'rgi_id'), 'attributes.csv')
+        typed, diffs, entries = split_type_changes(cell_diffs(t70, t71, 'rgi_id'), bulk)
+        if len(entries):
+            n_logged = int(entries['n'].sum())
+            ok = len(typed) == n_logged
+            add('attributes.csv (types)', 'CHANGED' if ok else 'FAIL',
+                f'{len(typed)} values written with another type, same value; logged: '
+                + '; '.join(f'{r.patch}: {r.description} ({r.n})' for r in entries.itertuples()))
+        add_explained('attributes.csv', diffs, 'attributes.csv')
 
     # 4. Side files
     for name in cfg.SIDE_FILES[product]:
@@ -216,17 +247,30 @@ def check_globals(root):
                 add(product, 'global zip', 'FAIL' if bad else 'OK',
                     f'differ from regional_files: {bad}' if bad else '')
 
-        # global attributes = regional attribute CSVs one after the other, header once
-        parts = []
-        for r in b.regions:
-            stem = cfg.stem(cfg.PREFIX_OUT, product, r)
-            with zipfile.ZipFile(region_zip(b, product, r)) as z:
-                parts.append(z.read(f'{stem}-attributes.csv'))
-        expected = parts[0] + b''.join(p.split(b'\n', 1)[1] for p in parts[1:])
-        with zipfile.ZipFile(global_attributes_zip(b, product)) as z:
-            ok = z.namelist() == [f'{gstem}-attributes.csv'] and z.read(f'{gstem}-attributes.csv') == expected
+        # global CSVs = regional CSVs one after the other, header once
+        def global_csv_ok(suffix, zip_path):
+            parts = []
+            for r in b.regions:
+                stem = cfg.stem(cfg.PREFIX_OUT, product, r)
+                with zipfile.ZipFile(region_zip(b, product, r)) as z:
+                    parts.append(z.read(f'{stem}-{suffix}'))
+            expected = parts[0] + b''.join(p.split(b'\n', 1)[1] for p in parts[1:])
+            name = zip_path.name.removesuffix('.zip')
+            with zipfile.ZipFile(zip_path) as z:
+                return z.namelist() == [name] and z.read(name) == expected
+
+        ok = global_csv_ok('attributes.csv', global_attributes_zip(b, product))
         add(product, 'global attributes CSV', 'OK' if ok else 'FAIL',
             '' if ok else 'not the concatenation of the regional CSVs')
+        if product == 'G':
+            # the global RGI6 links file (T#41) exists if and only if the format says so
+            want, has = b.read_format().get('global_rgi6_links', False), global_links_zip(b).exists()
+            if want != has:
+                add(product, 'global RGI6 links CSV', 'FAIL', f'expected: {want}, found: {has}')
+            elif has:
+                ok = global_csv_ok('rgi6_links.csv', global_links_zip(b))
+                add(product, 'global RGI6 links CSV', 'CHANGED' if ok else 'FAIL',
+                    'new file' if ok else 'not the concatenation of the regional files')
 
         readme = region_zip(b, product, b.regions[0]).parent / 'README.md'
         add(product, 'product folder README', 'OK' if readme.exists() else 'FAIL')

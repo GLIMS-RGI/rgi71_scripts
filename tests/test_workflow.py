@@ -1,9 +1,11 @@
-"""Tests of the workflow on small regions (04 for T#59, 06 Iceland).
+"""Tests of the workflow on small regions: 04 and 06 (T#59, T#41, aspect_sec), and
+03, 11, 18 for G and C (T#66 names, T#48).
 
 Run from the repository root, with a temporary folder in the session scratchpad
 (not /tmp or the project), e.g.:
     python -m pytest --basetemp=<scratchpad>/pytest
 """
+import io
 import types
 import zipfile
 
@@ -12,6 +14,7 @@ import pytest
 
 from rgi71 import config as cfg
 from rgi71 import patches as patches_mod
+from rgi71 import tables
 from rgi71.__main__ import main
 from rgi71.build import Build
 from rgi71.corrections import CorrectionError, apply_side_table
@@ -28,13 +31,26 @@ def build(tmp_path_factory):
     return Build.open(out)
 
 
+@pytest.fixture(scope='module')
+def build2(tmp_path_factory):
+    # garbled names in G-03 (1) and G-11 (145), an invalid C outline in C-18
+    out = tmp_path_factory.mktemp('builds') / 'b2'
+    assert main(['build', '--out', str(out), '--regions', '03', '11', '18', '--products', 'G', 'C',
+                 '--processes', '4']) == 0
+    return Build.open(out)
+
+
 def test_check_passes(build):
     check = pd.read_csv(build.report / 'check.csv', dtype=str, keep_default_na=False)
     assert (check['status'] != 'FAIL').all()
-    # the only values that changed: T#59
-    tables = ['attributes.csv'] + [n for v in cfg.SIDE_FILES.values() for n in v]
-    changed = check.loc[(check['status'] == 'CHANGED') & check['item'].isin(tables)]
-    assert changed[['product', 'region', 'item']].values.tolist() == [['G', '04', 'submission_info.csv']]
+    # the value tables that changed in 04 and 06: T#59 and T#41
+    files = ['attributes.csv'] + [n for v in cfg.SIDE_FILES.values() for n in v]
+    changed = check.loc[(check['status'] == 'CHANGED') & check['item'].isin(files)]
+    assert sorted(changed[['product', 'region', 'item']].values.tolist()) == [
+        ['G', '04', 'rgi6_links.csv'], ['G', '04', 'submission_info.csv'], ['G', '06', 'rgi6_links.csv']]
+    # aspect_sec written as int: a type change, values unchanged
+    types = check.loc[check['item'] == 'attributes.csv (types)']
+    assert types[['product', 'region', 'status']].values.tolist() == [['G', '04', 'CHANGED']]
 
 
 def _shp(build, product, reg):
@@ -77,10 +93,14 @@ def test_changelog(build):
     readme = (build.release / 'README.md').read_text(encoding='utf-8')
     assert '{{' not in md and '{{' not in readme
     assert f']({cfg.CHANGES_NAME})' in readme
-    for p in patches_mod.PATCHES:  # all patches change something in 04 and 06
-        assert f'### {p.TITLE}' in md
-        assert f'Patch `{patches_mod.name(p)}`.' in md
-        assert p.TITLE in readme
+    logged = set(build.load_changes()['patch']) | set(build.load_bulk()['patch'])
+    # nothing to repair in 04 and 06 for these two
+    assert logged == {patches_mod.name(p) for p in patches_mod.PATCHES} - {'t066_names_encoding', 't048_valid_c'}
+    for p in patches_mod.PATCHES:
+        n = patches_mod.name(p)
+        assert (f'### {p.TITLE}' in md) == (n in logged)
+        assert (f'Patch `{n}`.' in md) == (n in logged)
+        assert (p.TITLE in readme) == (n in logged)
     assert 'region 04: 1 value (`analysts` in `submission_info.csv`). Each value is listed in' in md
     assert '#42' not in md  # no checkpoint files in 04 and 06
     # D5: the values changed one by one are shipped, and only the patches with values link to them
@@ -110,6 +130,77 @@ def test_affects_sentence():
     assert affects(ch, no_bulk) == 'Affects: the C product, region 13: 1 geometry.'
     bk = pd.DataFrame([['p', 'x', p, r, 'cpg', 'd', 1] for p in 'GL' for r in cfg.REGIONS], columns=BULK_COLUMNS)
     assert affects(no_changes, bk) == 'Affects: the G and L products, all regions.'
+
+
+def test_aspect_sec_int(build):
+    for reg in ('04', '06'):  # float in 7.0 in 04, int in 06
+        stem = cfg.stem(cfg.PREFIX_OUT, 'G', reg)
+        with zipfile.ZipFile(region_zip(build, 'G', reg)) as z:
+            t = tables.read_csv_text(z.open(f'{stem}-attributes.csv'))
+            fields = {f[0]: f[1:] for f in tables.dbf_fields(z.read(f'{stem}.dbf'))}
+        assert t['aspect_sec'].str.fullmatch(r'[0-9]+').all()
+        assert fields['aspect_sec'] == ('N', 18, 0)
+
+
+def test_t041_links(build):
+    from rgi71.patches.t041_rgi6_links import HEADER
+    from rgi71.write import global_links_zip
+    n = {}
+    for reg in ('04', '06'):
+        stem = cfg.stem(cfg.PREFIX_OUT, 'G', reg)
+        with zipfile.ZipFile(region_zip(build, 'G', reg)) as z:
+            data = z.read(f'{stem}-rgi6_links.csv')
+        assert data.split(b'\n', 1)[0] == HEADER  # corrected format: no index, region columns
+        df = pd.read_csv(io.BytesIO(data), dtype=str)
+        assert df['rgi7_id'].str.startswith(f'{cfg.PREFIX_OUT}-G-{reg}-').all()
+        assert (df['rgi7_reg'] == reg).all()
+        n[reg] = len(df)
+    assert n['06'] == 582  # 10 in 7.0
+    with zipfile.ZipFile(global_links_zip(build)) as z:
+        g = pd.read_csv(z.open(z.namelist()[0]), dtype=str)
+    assert len(g) == n['04'] + n['06']
+
+
+def test_repair_names():
+    from rgi71.patches.t066_names_encoding import repair
+    assert repair('Mont V\x82lan-W') == ('Mont Vélan-W', 'cp437')
+    assert repair('L\x99TSCHENGLETSCHER') == ('LÖTSCHENGLETSCHER', 'cp437')
+    assert repair('BessedÃ¸rbreen') == ('Bessedørbreen', 'utf8')
+    assert repair('14Ð°') == ('14а', 'utf8')
+    for name in ['Mont Vélan', 'Gl. R?o Blanco', '14а', 'Plain', '']:
+        assert repair(name) == (name, None)
+    with pytest.raises(ValueError, match='ambiguous'):
+        repair('V\x82lan \xe9')  # a C1 character and a Latin-1 letter
+
+
+def test_check_passes_2(build2):
+    check = pd.read_csv(build2.report / 'check.csv', dtype=str, keep_default_na=False)
+    assert (check['status'] != 'FAIL').all()
+
+
+def test_t066_names(build2):
+    import pyogrio
+    ch = build2.load_changes()
+    names = ch.loc[ch['patch'] == 't066_names_encoding']
+    assert names.groupby('region').size().to_dict() == {'03': 1, '11': 145}
+    assert set(names['column']) == {'glac_name'}
+    shp = pyogrio.read_dataframe(_shp(build2, 'G', '11'), columns=['glac_name'], read_geometry=False)
+    assert 'Mont Vélan-W' in set(shp['glac_name'])
+    assert not shp['glac_name'].str.contains('[\x80-\x9f]', na=False).any()
+    md = (build2.release / cfg.CHANGES_NAME).read_text(encoding='utf-8')
+    assert 'regions 03 (1), 11 (145): 146 values (`glac_name`)' in md
+
+
+def test_t048_valid_c(build2):
+    import pyogrio
+    import shapely
+    ch = build2.load_changes()
+    fixed = ch.loc[ch['patch'] == 't048_valid_c']
+    assert fixed[['product', 'region', 'key']].values.tolist() == [['C', '18', f'{cfg.PREFIX_OUT}-C-18-01642']]
+    for product in ('G', 'C'):
+        for reg in ('03', '11', '18'):
+            gdf = pyogrio.read_dataframe(_shp(build2, product, reg))
+            assert shapely.is_valid(gdf.geometry.to_numpy()).all()
 
 
 def test_t059(build):
@@ -214,3 +305,19 @@ def test_unlogged_geometry_change_fails_the_check(tmp_path, monkeypatch):
     fail = check.loc[check['status'] == 'FAIL']
     assert fail['item'].tolist() == ['geometry']
     assert '1 geometries differ without a logged change' in fail['detail'].iloc[0]
+
+
+def test_type_change_does_not_hide_a_value_change(tmp_path, monkeypatch):
+    def apply(build):  # changes one aspect_sec value (written as int now) without logging it
+        gdf = build.read('G', '04')
+        gdf.loc[0, 'aspect_sec'] = gdf.loc[0, 'aspect_sec'] % 8 + 1
+        build.write('G', '04', gdf)
+
+    rogue = types.SimpleNamespace(__name__='rogue', ISSUE='test', TITLE='rogue', apply=apply)
+    monkeypatch.setattr(patches_mod, 'PATCHES', patches_mod.PATCHES + [rogue])
+    out = tmp_path / 'b'
+    assert main(['build', '--out', str(out), '--regions', '04', '--products', 'G']) == 1
+    check = pd.read_csv(out / 'report' / 'check.csv', dtype=str)
+    fail = check.loc[check['status'] == 'FAIL']
+    # the changed cell is not explained, and the type change no longer covers every row
+    assert sorted(fail['item']) == ['attributes.csv', 'attributes.csv (types)']

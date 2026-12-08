@@ -12,6 +12,7 @@ Release layout (as rgi7_data/rgi7_final, the NSIDC layout):
     release/RGI2000-v7.1-regions.zip
     release/global_files/RGI2000-v7.1-<P>-global.zip            (regional zips + README)
     release/global_files/attributes/RGI2000-v7.1-<P>-global-attributes.csv.zip
+    release/global_files/attributes/RGI2000-v7.1-G-global-rgi6_links.csv.zip  (T#41)
     release/global_files/RGI2000-v7.1-changes.csv               (every value changed, D5)
     release/regional_files/RGI2000-v7.1-<P>/README.md and <stem>.zip
 """
@@ -38,6 +39,10 @@ def global_attributes_zip(build, product):
     return build.release / 'global_files' / 'attributes' / f'{cfg.PREFIX_OUT}-{product}-global-attributes.csv.zip'
 
 
+def global_links_zip(build):
+    return build.release / 'global_files' / 'attributes' / f'{cfg.PREFIX_OUT}-G-global-rgi6_links.csv.zip'
+
+
 def regions_zip(build):
     return build.release / f'{cfg.PREFIX_OUT}-regions.zip'
 
@@ -54,6 +59,25 @@ def _check_folder(d, written):
     on_disk = {p.name for p in d.iterdir()}
     if on_disk != set(written):
         raise RuntimeError(f'{d}: expected files {sorted(written)}, found {sorted(on_disk)}')
+
+
+def _global_csv(b, product, suffix, zip_path):
+    """The regional files <stem>-<suffix> one after the other (header once), zipped."""
+    name = zip_path.name.removesuffix('.zip')
+    d = b.files / name.removesuffix('.csv')
+    d.mkdir()
+    header = None
+    with open(d / name, 'wb') as out:
+        for reg in b.regions:
+            stem = cfg.stem(cfg.PREFIX_OUT, product, reg)
+            h, body = (b.files / f'{cfg.PREFIX_OUT}-{product}' / stem / f'{stem}-{suffix}').read_bytes().split(b'\n', 1)
+            if header is None:
+                header = h
+                out.write(h + b'\n')
+            elif h != header:
+                raise RuntimeError(f'{stem}-{suffix}: the CSV header differs from the other regions')
+            out.write(body)
+    _zip(zip_path, d, [name])
 
 
 def write_region(root, product, reg):
@@ -107,22 +131,10 @@ def write_globals(root):
         _zip(global_zip(b, product), gd, written, compression=zipfile.ZIP_STORED)
 
         # global attribute table: the regional CSVs one after the other, header once
-        ad = b.files / f'{gstem}-attributes'
-        ad.mkdir()
-        name = f'{gstem}-attributes.csv'
-        header = None
-        with open(ad / name, 'wb') as out:
-            for reg in b.regions:
-                stem = cfg.stem(cfg.PREFIX_OUT, product, reg)
-                lines = (b.files / f'{cfg.PREFIX_OUT}-{product}' / stem / f'{stem}-attributes.csv').read_bytes()
-                h, body = lines.split(b'\n', 1)
-                if header is None:
-                    header = h
-                    out.write(h + b'\n')
-                elif h != header:
-                    raise RuntimeError(f'{stem}: the CSV header differs from the other regions')
-                out.write(body)
-        _zip(global_attributes_zip(b, product), ad, [name])
+        _global_csv(b, product, 'attributes.csv', global_attributes_zip(b, product))
+        # global RGI6 links, the same way (T#41)
+        if product == 'G' and fmt.get('global_rgi6_links', False):
+            _global_csv(b, product, 'rgi6_links.csv', global_links_zip(b))
 
     # regions zip: same content as 7.0, version 7.1 in the names (D6)
     rd = b.files / f'{cfg.PREFIX_OUT}-regions'

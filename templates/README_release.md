@@ -35,7 +35,8 @@ Details, with the products, regions and number of values each change affects: [R
 │   ├── RGI2000-v7.1-{G,C,I,L}-global.zip       (the 19 regional zips of a product)
 │   ├── RGI2000-v7.1-changes.csv                 (every value changed from RGI 7.0)
 │   └── attributes
-│       └── RGI2000-v7.1-{G,C,I,L}-global-attributes.csv.zip
+│       ├── RGI2000-v7.1-{G,C,I,L}-global-attributes.csv.zip
+│       └── RGI2000-v7.1-G-global-rgi6_links.csv.zip  (links to RGI 6.0, all regions)
 └── regional_files
     └── RGI2000-v7.1-{G,C,I,L}
         ├── README.md

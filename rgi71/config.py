@@ -9,6 +9,12 @@ PROJECT_DIR = REPO_DIR.parent
 INPUT_DIR = Path(os.environ.get('RGI70_DIR', PROJECT_DIR / 'rgi7_data' / 'rgi70_official'))
 INPUT_MD5 = REPO_DIR / 'inputs' / 'rgi70_official.md5'
 
+# Corrected RGI6 links (T#41), published 2023-11-14 at this URL. Set RGI6_LINKS_DIR to a
+# folder holding a copy of these files to run elsewhere. MD5 of the files in inputs/.
+RGI6_LINKS_URL = 'https://cluster.klima.uni-bremen.de/~fmaussion/rgi7/rgi7_data/rgi7_rgi6_links/'
+RGI6_LINKS_DIR = Path(os.environ.get('RGI6_LINKS_DIR', PROJECT_DIR / 'rgi7_data' / 'rgi7_rgi6_links'))
+RGI6_LINKS_MD5 = REPO_DIR / 'inputs' / 'rgi7_rgi6_links.md5'
+
 CORRECTIONS_DIR = REPO_DIR / 'corrections'
 TEMPLATES_DIR = REPO_DIR / 'templates'
 
@@ -59,10 +65,11 @@ SKIP_MEMBERS = ('README.md',)
 SKIP_PREFIXES = ('.ipynb_checkpoints/',)
 
 # Format of 7.0. The copy step writes this into work/format.json; patches
-# change it there (e.g. new_shp_utf8, t049_readme_names), the writer reads it.
+# change it there (e.g. t066_shp_utf8, t049_readme_names), the writer reads it.
 FORMAT_70 = {
     'shp_encoding': 'ISO-8859-1',
     'readme_prefixed': False,  # README.md in every zip (T#49)
+    'global_rgi6_links': False,  # global RGI6 links file in global_files/attributes (T#41)
 }
 
 # README of the zips and of the product folders, and README at the top of the release
