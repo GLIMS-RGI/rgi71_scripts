@@ -1,0 +1,47 @@
+"""The patches, in the order they are applied.
+
+A patch is a module with:
+    ISSUE: 'T#59' (rgi_issue_tracker), 'R#2' (rgi71_scripts), 'D1' (decision of the RGI 7.1 team, no issue)
+    TITLE: one line, for users: the heading of its entry in the change log
+    SECTION: section of the change log (rgi71/changelog.py, SECTIONS)
+    CHANGELOG: markdown for users of the data, what changed and why; the
+               writer adds products, regions and counts from the logs
+    apply(build): changes the working copy through the Build helpers and logs
+                  every change (build.log_change / build.log_bulk)
+
+Module names: t059_... (tracker), r002_... (rgi71_scripts), d01_... (decision),
+new_... (problem without an issue yet).
+"""
+import logging
+
+from . import d01_ids_v71, new_shp_utf8, t043_2d, t049_readme_names, t059_analysts
+
+PATCHES = [
+    d01_ids_v71,
+    t059_analysts,
+    t043_2d,
+    new_shp_utf8,
+    t049_readme_names,
+]
+
+log = logging.getLogger(__name__)
+
+
+def name(patch):
+    return patch.__name__.split('.')[-1]
+
+
+def run_patches(build, until=None):
+    names = [name(p) for p in PATCHES]
+    if until is not None and until not in names:
+        raise ValueError(f'unknown patch {until}, known: {names}')
+    for p in PATCHES:
+        log.info('patch %s (%s): %s', name(p), p.ISSUE, p.TITLE)
+        build.current_patch = p
+        try:
+            p.apply(build)
+        finally:
+            build.current_patch = None
+        if name(p) == until:
+            log.info('stopping after %s (--until)', until)
+            break

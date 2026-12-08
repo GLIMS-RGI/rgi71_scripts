@@ -1,0 +1,10 @@
+[project]
+name = "rgi71"
+version = "0.1.0"
+description = "Build RGI 7.1 by patching the published RGI 7.0 files"
+requires-python = ">=3.11"
+dependencies = ["geopandas>=1.0", "pyogrio", "pyarrow", "shapely>=2", "pandas>=2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,103 @@
+"""Paths, version strings, products, regions and file names."""
+import os
+from pathlib import Path
+
+REPO_DIR = Path(__file__).resolve().parent.parent
+PROJECT_DIR = REPO_DIR.parent
+
+# RGI 7.0 as published. Identical to rgi7_data/rgi7_final (MD5, 2026-12-07).
+INPUT_DIR = Path(os.environ.get('RGI70_DIR', PROJECT_DIR / 'rgi7_data' / 'rgi70_official'))
+INPUT_MD5 = REPO_DIR / 'inputs' / 'rgi70_official.md5'
+
+CORRECTIONS_DIR = REPO_DIR / 'corrections'
+TEMPLATES_DIR = REPO_DIR / 'templates'
+
+VERSION_IN = '7.0'
+VERSION_OUT = '7.1'
+PREFIX_IN = f'RGI2000-v{VERSION_IN}'
+PREFIX_OUT = f'RGI2000-v{VERSION_OUT}'
+
+PRODUCTS = ('G', 'C', 'I', 'L')
+
+REGIONS = {
+    '01': 'alaska',
+    '02': 'western_canada_usa',
+    '03': 'arctic_canada_north',
+    '04': 'arctic_canada_south',
+    '05': 'greenland_periphery',
+    '06': 'iceland',
+    '07': 'svalbard_jan_mayen',
+    '08': 'scandinavia',
+    '09': 'russian_arctic',
+    '10': 'north_asia',
+    '11': 'central_europe',
+    '12': 'caucasus_middle_east',
+    '13': 'central_asia',
+    '14': 'south_asia_west',
+    '15': 'south_asia_east',
+    '16': 'low_latitudes',
+    '17': 'southern_andes',
+    '18': 'new_zealand',
+    '19': 'subantarctic_antarctic_islands',
+}
+
+# Files of a regional zip besides the shapefile and the attributes CSV.
+# In the working copy they keep this name; in the release they get the
+# prefix "<stem>-".
+SIDE_FILES = {
+    'G': ('hypsometry.csv', 'submission_info.csv', 'rgi6_links.csv',
+          'attributes_metadata.json', 'submission_info_metadata.json'),
+    'C': ('CtoG_links.json', 'attributes_metadata.json'),
+    'I': ('attributes_metadata.json',),
+    'L': ('attributes_metadata.json',),
+}
+SHP_EXTS = ('shp', 'shx', 'dbf', 'prj', 'cpg')
+
+# Members of the 7.0 zips that are not copied: README.md is rewritten,
+# .ipynb_checkpoints are junk (T#42).
+SKIP_MEMBERS = ('README.md',)
+SKIP_PREFIXES = ('.ipynb_checkpoints/',)
+
+# Format of 7.0. The copy step writes this into work/format.json; patches
+# change it there (e.g. new_shp_utf8, t049_readme_names), the writer reads it.
+FORMAT_70 = {
+    'shp_encoding': 'ISO-8859-1',
+    'readme_prefixed': False,  # README.md in every zip (T#49)
+}
+
+# README of the zips and of the product folders, and README at the top of the release
+README_TEMPLATE = TEMPLATES_DIR / 'README.md'
+README_RELEASE_TEMPLATE = TEMPLATES_DIR / 'README_release.md'  # {{summary}}: list of changes
+
+# Human-readable change log at the top of the release (rgi71/changelog.py)
+CHANGES_NAME = f'{PREFIX_OUT}-changes.md'
+CHANGES_TEMPLATE = TEMPLATES_DIR / 'changes.md'  # {{changes}}: the entries
+# Every value changed one by one (report/changes.csv), in release/global_files/ (D5)
+CHANGES_CSV_NAME = f'{PREFIX_OUT}-changes.csv'
+
+# Regions zip: copied as it is, only the file names change (D6)
+REGIONS_MEMBERS = tuple(f'{o}regions.{e}' for o in ('o1', 'o2') for e in SHP_EXTS) + (
+    'o1regions-summary.csv', 'o2regions-summary.csv', 'README.md')
+
+
+def stem(prefix, product, reg):
+    """E.g. RGI2000-v7.0-G-11_central_europe."""
+    return f'{prefix}-{product}-{reg}_{REGIONS[reg]}'
+
+
+def input_zip(product, reg, input_dir=None):
+    input_dir = Path(input_dir or INPUT_DIR)
+    return input_dir / f'{PREFIX_IN}-{product}-global' / f'{stem(PREFIX_IN, product, reg)}.zip'
+
+
+def regions_zip(input_dir=None):
+    return Path(input_dir or INPUT_DIR) / f'{PREFIX_IN}-regions.zip'
+
+
+def readme_name(stem, prefixed):
+    """README name inside a zip: '<stem>-README.md' (T#49) or 'README.md' (7.0)."""
+    return f'{stem}-README.md' if prefixed else 'README.md'
+
+
+def skip_member(name):
+    return name in SKIP_MEMBERS or name.startswith(SKIP_PREFIXES)

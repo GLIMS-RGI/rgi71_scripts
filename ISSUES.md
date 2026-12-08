@@ -1,0 +1,50 @@
+# RGI 7.1: issues and their status
+
+What RGI 7.1 fixes, how, and what is left. Update this file with every patch (a test checks that each patch in `rgi71/patches/` is listed).
+
+Issue links: T#n = [rgi_issue_tracker](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues), R#n = [rgi71_scripts](https://github.com/GLIMS-RGI/rgi71_scripts/issues). D*n* = a decision of the RGI 7.1 team, without an issue (numbered for reference).
+
+Status: **to review** = implemented and checked, waiting for review; **planned** = not started, with the phase of the plan (2: small fixes, 3: topography, 4: new attribute data, 5: centerlines, 6: release and documentation); **on hold** = waiting for something else.
+
+## Addressed in 7.1
+
+| Issue | Problem in 7.0 | Fix in 7.1 | Patch | Status |
+| --- | --- | --- | --- | --- |
+| D1 | (no issue) | Ids and file names `RGI2000-v7.0-…` → `RGI2000-v7.1-…`, numbers unchanged | `d01_ids_v71` | to review |
+| [T#59](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/59) | Robert Way missing from the analysts of submission 589 | Added to `analysts` in the G-04 `submission_info.csv` | `t059_analysts` | to review |
+| [T#42](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/42) | `.ipynb_checkpoints` in the zips (G-01, G-11, C-01, C global) | Zips are built from a list of files | copy step, writer | to review |
+| [T#43](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/43) | 3D geometries (G, C, I) | z coordinate dropped; 2D coordinates unchanged (checked) | `t043_2d` | to review |
+| new (issue to open) | Shapefiles in ISO-8859-1, can't hold the repaired names | Shapefiles in UTF-8 | `new_shp_utf8` | to review |
+| [T#49](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/49) | Every zip has a `README.md`: unzipping several into one folder overwrites it | README named after its zip (D3) | `t049_readme_names` | to review |
+| D6 | (no issue) | Regions zip renamed `RGI2000-v7.1-regions.zip`, content unchanged | writer | to review |
+| new (issue to open) | 328 garbled glacier names: 183 UTF-8 read as Latin-1 (regions 03, 08, 10, 12), 145 DOS code page read as Latin-1 (region 11) | Repair the encoding | - | planned (phase 2) |
+| new | `aspect_sec` stored as float in G-04, G-12, G-19 | Store as int, as elsewhere | - | planned (phase 2) |
+| [T#41](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/41) | RGI6 link files wrong | Corrected links of November 2023, in their own format (no index column, adds `rgi7_reg`, `rgi6_reg`; D13), plus the global links file in `global_files/attributes/` (D14) | - | planned (phase 2) |
+| [T#48](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/48) | Invalid geometries: 7 C outlines (01, 13 ×3, 14, 15, 18) with a tiny nested second part; all G outlines are valid | Drop the nested part (`make_valid`), one Polygon each | - | planned (phase 2) |
+| [R#1](https://github.com/GLIMS-RGI/rgi71_scripts/issues/1) | Topography from 2023 | Topographic attributes and hypsometry of G from RGITOPO 2026.1 | - | planned (phase 3) |
+| [T#54](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/54) | No topography for the C product | Topographic attributes and hypsometry for C | - | planned (phase 3) |
+| [T#44](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/44) | No `src_date` for the C product | Date from the member glaciers (rule to decide, D9) | - | planned (phase 3) |
+| [R#1](https://github.com/GLIMS-RGI/rgi71_scripts/issues/1) | C metadata | Metadata for the new C columns | - | planned (phase 3) |
+| [T#56](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/56) | No region-wide hypsometry | o1 and o2 hypsometry files | - | planned (phase 3) |
+| [T#52](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/52), [T#26](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/26) | No marine-terminating glaciers in region 19 | `term_type` from Kochtitzky's table (where is it?) | - | planned (phase 4) |
+| [T#53](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/53) | No lake-terminating glaciers | `term_type` from GLIMS-RGI/lake_terminating | - | planned (phase 4) |
+| [T#64](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/64) | Rock glaciers and glacierets not flagged in region 17 | `primeclass` from the Chilean and Argentinian inventories | - | planned (phase 4) |
+| [R#2](https://github.com/GLIMS-RGI/rgi71_scripts/issues/2) | Centerlines from the 2023 topography | New centerlines, `lmax_m`, `termlon`, `termlat` (OGGM run) | - | planned (phase 5) |
+| [R#3](https://github.com/GLIMS-RGI/rgi71_scripts/issues/3) | Shapefiles only | GeoParquet (and/or GeoPackage) as well | - | planned (phase 6) |
+| [T#62](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/62) | No region-wide dates in the user guide | Area-weighted dates per region | - | planned (phase 6, guide) |
+| [T#59](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/59) (follow-up) | Contributors list of the user guide | Regenerate from the 7.1 submission info | - | postponed (user guide) |
+
+## Not addressed in 7.1
+
+| Issue | Why |
+| --- | --- |
+| T#58, T#63 (missing glaciers), T#46, T#47, T#51, T#55, T#22, T#23, T#24, T#28–T#40 (mapping), T#3 | Outline changes: they go through GLIMS, for a future version |
+| [T#21](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/21) | Artifacts at divides in C: fixing them changes C outlines |
+| [T#60](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/60) | The links table lists all overlaps ≥ 200 m² by design (documentation only) |
+| Names that lost a character (~43 with `?` in regions 10, 11, 17, 19; a few without, e.g. `Hallsttter Gletscher`), inventory codes used as names, "no name" markers, Swiss names in index order | Names need a separate project (D12): 7.1 only repairs the encoding |
+| [T#57](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/57) | `anlys_id` not found in GLIMS (123: 120 in region 19, missing from the 2025 GLIMS dumps only; 3 in region 10, missing since 2023): GLIMS side, known issue (D15) |
+| [T#27](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/27) | `anlys_id` not unique (353 glaciers share 148 values): GLIMS side |
+| [T#7](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/7) | Names from RGI6: RGI7 names come from GLIMS; to check and fix in GLIMS |
+| [T#25](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/25), [T#17](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/17) | Region boundaries, subregion files: not planned |
+| T#1, T#2, T#4, T#5, T#8, T#10–T#14, T#20, T#31, T#50 | RGI 6 only |
+| T#9, T#15, T#18 | Fixed in 7.0 already (could be closed) |
