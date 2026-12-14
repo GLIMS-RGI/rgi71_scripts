@@ -1,11 +1,12 @@
 """Tests of the workflow on small regions: 04 and 06 (T#59, T#41, aspect_sec, 9 names
-ending with a comma in 04), and 03, 11, 18 for G and C (T#66 names, T#48).
+ending with a comma in 04), and 03, 11, 18 for G and C (T#66 names, T#48, T#44).
 
 Run from the repository root, with a temporary folder in the session scratchpad
 (not /tmp or the project), e.g.:
     python -m pytest --basetemp=<scratchpad>/pytest
 """
 import io
+import json
 import types
 import zipfile
 
@@ -47,8 +48,11 @@ def test_check_passes(build):
     files = ['attributes.csv'] + [n for v in cfg.SIDE_FILES.values() for n in v]
     changed = check.loc[(check['status'] == 'CHANGED') & check['item'].isin(files)]
     assert sorted(changed[['product', 'region', 'item']].values.tolist()) == [
+        ['C', '04', 'attributes_metadata.json'], ['C', '06', 'attributes_metadata.json'],  # T#44
         ['G', '04', 'attributes.csv'], ['G', '04', 'rgi6_links.csv'], ['G', '04', 'submission_info.csv'],
         ['G', '06', 'rgi6_links.csv']]
+    new = check.loc[check['item'] == 'attributes.csv (new columns)']
+    assert new[['product', 'region', 'status']].values.tolist() == [['C', '04', 'CHANGED'], ['C', '06', 'CHANGED']]
     # aspect_sec written as int: a type change, values unchanged
     types = check.loc[check['item'] == 'attributes.csv (types)']
     assert types[['product', 'region', 'status']].values.tolist() == [['G', '04', 'CHANGED']]
@@ -236,6 +240,39 @@ def test_t048_valid_c(build2):
             assert shapely.is_valid(gdf.geometry.to_numpy()).all()
 
 
+def test_area_weighted_mode():
+    from rgi71.patches.t044_c_src_date import area_weighted_mode
+    links = {'c1': ['g1', 'g2', 'g3'], 'c2': ['g4']}
+    g = pd.DataFrame({'rgi_id': ['g1', 'g2', 'g3', 'g4'], 'src_date': ['2000', '2001', '2001', '2005'],
+                      'area_km2': [3., 2., 2., 1.]})
+    assert area_weighted_mode(links, g) == ({'c1': '2001', 'c2': '2005'}, 1)  # 4 km2 in 2001 > 3 in 2000
+    g.loc[0, 'area_km2'] = 4.
+    with pytest.raises(ValueError, match='same largest area'):
+        area_weighted_mode(links, g)
+    with pytest.raises(ValueError, match='same glaciers'):
+        area_weighted_mode({'c1': ['g1', 'g2', 'g3']}, g)
+
+
+def test_t044_c_src_date(build2):
+    import pyogrio
+    for reg in ('03', '11', '18'):
+        stem = cfg.stem(cfg.PREFIX_OUT, 'C', reg)
+        with zipfile.ZipFile(region_zip(build2, 'C', reg)) as z:
+            c = tables.read_csv_text(io.BytesIO(z.read(f'{stem}-attributes.csv')))
+            meta = json.loads(z.read(f'{stem}-attributes_metadata.json'))
+        assert list(c.columns[:5]) == ['rgi_id', 'o1region', 'o2region', 'src_date', 'cenlon']
+        assert list(meta)[:5] == list(c.columns[:5]) and meta['src_date']['datatype'] == 'str'
+        assert c['src_date'].str.fullmatch(r'\d{4}-\d\d-\d\dT00:00:00').all()
+        shp = pyogrio.read_dataframe(_shp(build2, 'C', reg), columns=['src_date'], read_geometry=False)
+        assert shp['src_date'].tolist() == c['src_date'].tolist()
+    # region 18: 4 complexes with members of two dates (checked by hand, 2026-12-14)
+    src = c.set_index('rgi_id')['src_date']
+    assert src[f'{cfg.PREFIX_OUT}-C-18-00288'] == '2000-04-13T00:00:00'  # 1.50 km2 vs 1.23 km2 of 2002
+    assert src[f'{cfg.PREFIX_OUT}-C-18-00415'] == '2002-01-20T00:00:00'  # 38.45 km2 vs 0.63 km2 of 2000
+    md = (build2.release / cfg.CHANGES_NAME).read_text(encoding='utf-8')
+    assert '## New attributes' in md and 'Affects: the C product, regions 03, 11, 18. Patch `t044_c_src_date`.' in md
+
+
 def test_t059(build):
     changes = build.load_changes()
     changes = changes.loc[changes['patch'] == 't059_analysts']
@@ -352,6 +389,24 @@ def test_unlogged_geometry_change_fails_the_check(tmp_path, monkeypatch):
     fail = check.loc[check['status'] == 'FAIL']
     assert fail['item'].tolist() == ['geometry']
     assert '1 geometries differ without a logged change' in fail['detail'].iloc[0]
+
+
+def test_unlogged_new_column_fails_the_check(tmp_path, monkeypatch):
+    def apply(build):  # adds a column (and its metadata entry) without the bulk entry
+        gdf = build.read('C', '06')
+        gdf.insert(3, 'extra', 'x')  # after o2region
+        items = list(build.metadata('C', '06').items())
+        meta = dict(items[:3] + [('extra', dict(items[0][1]))] + items[3:])
+        build.side('C', '06', 'attributes_metadata.json').write_text(json.dumps(meta, indent=2))
+        build.write('C', '06', gdf)
+
+    rogue = types.SimpleNamespace(__name__='rogue', ISSUE='test', TITLE='rogue', apply=apply)
+    monkeypatch.setattr(patches_mod, 'PATCHES', patches_mod.PATCHES + [rogue])
+    out = tmp_path / 'b'
+    assert main(['build', '--out', str(out), '--regions', '06', '--products', 'G', 'C']) == 1
+    check = pd.read_csv(out / 'report' / 'check.csv', dtype=str)
+    fail = check.loc[check['status'] == 'FAIL']
+    assert sorted(fail['item']) == ['.dbf fields', 'attributes.csv', 'attributes_metadata.json']
 
 
 def test_type_change_does_not_hide_a_value_change(tmp_path, monkeypatch):

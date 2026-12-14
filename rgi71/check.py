@@ -61,6 +61,18 @@ def split_type_changes(diffs, bulk):
     return typed, rest, entries
 
 
+# A bulk entry "new column <column>: ..." (file attributes.csv, n = number of rows) says that a
+# patch added a column. The check then accepts the column in the CSV, its .dbf field and its
+# entry in attributes_metadata.json, and compares the other columns with 7.0.
+NEW_COLUMN = re.compile(r'new column (\w+): ')
+
+
+def new_columns(bulk):
+    """{column: n} of the columns added by patches, from their bulk entries."""
+    e = bulk.loc[(bulk['file'] == 'attributes.csv') & bulk['description'].str.match(NEW_COLUMN)]
+    return {NEW_COLUMN.match(d).group(1): int(n) for d, n in zip(e['description'], e['n'])}
+
+
 def cell_diffs(a, b, key):
     """[(key, column, old, new)] between two tables read as text (tables.read_csv_text).
 
@@ -130,6 +142,8 @@ def check_region(root, product, reg):
         d = bulk.loc[bulk['file'] == file]
         return '; '.join(f'{r.patch}: {r.description} ({r.n})' for r in d.itertuples())
 
+    new = new_columns(bulk)
+
     # 1. Members of the zip
     junk = [n for n in z70.namelist() if n.startswith(cfg.SKIP_PREFIXES) and not n.endswith('/')]
     readme_note = bulk_note('README')
@@ -175,8 +189,13 @@ def check_region(root, product, reg):
         add(f'.{ext}', 'OK' if same else ('CHANGED' if note else 'FAIL'), '' if same else note)
     f70, f71 = tables.dbf_fields(z70.read(f'{s70}.dbf')), tables.dbf_fields(z71.read(f'{s71}.dbf'))
     note = bulk_note('dbf')
-    add('.dbf fields', 'OK' if f70 == f71 else ('CHANGED' if note else 'FAIL'),
-        '' if f70 == f71 else f'{note} {sorted(set(f70) ^ set(f71))}')
+    added = [f for f in f71 if f[0] in new]
+    if f70 == f71:
+        add('.dbf fields', 'OK')
+    elif [f for f in f71 if f[0] not in new] == f70 and len(added) == len(new):
+        add('.dbf fields', 'CHANGED', f'new fields {added}')
+    else:
+        add('.dbf fields', 'CHANGED' if note else 'FAIL', f'{note} {sorted(set(f70) ^ set(f71))}')
 
     # 3. Attribute table: 7.1 CSV vs 7.1 shapefile, then 7.1 CSV vs 7.0 CSV
     meta71 = json.loads(z71.read(f'{s71}-attributes_metadata.json'))
@@ -192,9 +211,19 @@ def check_region(root, product, reg):
     t70 = tables.read_csv_text(io.BytesIO(normalize_70('attributes.csv', z70.read(f'{s70}-attributes.csv'))))
     with z71.open(f'{s71}-attributes.csv') as f:
         t71 = tables.read_csv_text(f)
-    if list(t70.columns) != list(t71.columns):
-        add('attributes.csv', 'FAIL', f'columns differ: {list(t70.columns)} vs {list(t71.columns)}')
+    if [c for c in t71.columns if c not in new] != list(t70.columns) or not set(new) <= set(t71.columns):
+        add('attributes.csv', 'FAIL', f'columns differ: {list(t70.columns)} vs {list(t71.columns)}'
+                                      + (f' (new: {list(new)})' if new else ''))
     else:
+        if new:
+            bad = {c: n for c, n in new.items() if n != len(t71)}
+            empty = {c: int((t71[c] == '').sum()) for c in new}
+            add('attributes.csv (new columns)', 'FAIL' if bad else 'CHANGED',
+                (f'logged rows {bad} differ from the {len(t71)} rows; ' if bad else '')
+                + '; '.join(f'{r.patch}: {r.description} ({r.n})' for r in bulk.itertuples()
+                            if r.file == 'attributes.csv' and NEW_COLUMN.match(r.description))
+                + f'; empty values: {empty}')
+            t71 = t71[list(t70.columns)]
         typed, diffs, entries = split_type_changes(cell_diffs(t70, t71, 'rgi_id'), bulk)
         if len(entries):
             n_logged = int(entries['n'].sum())
@@ -218,6 +247,12 @@ def check_region(root, product, reg):
                 add(name, 'FAIL', f'columns differ: {list(t70.columns)} vs {list(t71.columns)}')
             else:
                 add_explained(name, cell_diffs(t70, t71, key), name)
+        elif name == 'attributes_metadata.json' and new:
+            m70, m71 = json.loads(d70), json.loads(d71)
+            rest = [(k, v) for k, v in m71.items() if k not in new]
+            ok = rest == list(m70.items()) and set(new) <= set(m71)
+            add(name, 'CHANGED' if ok else 'FAIL',
+                f'new entries {list(new)}' if ok else f'differs from 7.0 beyond the new entries {list(new)}')
         elif any(bulk.loc[bulk['file'] == name, 'description'].str.startswith('replaced')):
             add(name, 'CHANGED', note)
         else:

@@ -20,6 +20,7 @@ from . import patches as patches_mod
 
 SECTIONS = {
     'ids': 'Identifiers and file names',
+    'new': 'New attributes',
     'values': 'Attributes and side tables',
     'geometry': 'Geometry',
     'format': 'File format',

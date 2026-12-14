@@ -14,9 +14,9 @@ new_... (problem without an issue yet).
 """
 import logging
 
-from . import (d01_ids_v71, new_aspect_sec_int, t041_rgi6_links, t043_2d, t048_valid_c,
-               t049_readme_names, t059_analysts, t066_names_cleanup, t066_names_encoding,
-               t066_shp_utf8)
+from . import (d01_ids_v71, new_aspect_sec_int, t041_rgi6_links, t043_2d, t044_c_src_date,
+               t048_valid_c, t049_readme_names, t059_analysts, t066_names_cleanup,
+               t066_names_encoding, t066_shp_utf8)
 
 PATCHES = [
     t041_rgi6_links,  # before d01: the corrected files have 7.0 ids, which d01 renames
@@ -24,6 +24,7 @@ PATCHES = [
     t059_analysts,
     t066_names_encoding,
     t066_names_cleanup,  # after d01 (its table has 7.1 ids)
+    t044_c_src_date,  # after the G and C ids are 7.1 (d01), like the CtoG links
     new_aspect_sec_int,
     t043_2d,
     t048_valid_c,  # after t043: works on 2D geometries
