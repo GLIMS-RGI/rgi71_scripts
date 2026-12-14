@@ -94,7 +94,8 @@ def write_region(root, product, reg):
     written.append(f'{stem}-attributes.csv')
     tables.write_attributes_csv(gdf.drop(columns='geometry'), d / written[-1])
 
-    for name in cfg.SIDE_FILES[product]:
+    new = [n for n in cfg.NEW_SIDE_FILES[product] if b.side(product, reg, n).exists()]
+    for name in cfg.SIDE_FILES[product] + tuple(new):
         written.append(f'{stem}-{name}')
         shutil.copyfile(b.side(product, reg, name), d / written[-1])
 

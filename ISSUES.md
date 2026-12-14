@@ -22,10 +22,9 @@ Status: **to review** = implemented and checked, waiting for review; **planned**
 | D16 | `aspect_sec` stored as float in G-04, G-12, G-19 | Stored as int, as elsewhere (values unchanged) | `new_aspect_sec_int` | to review |
 | [T#41](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/41) | RGI6 link files wrong | Corrected links of November 2023, in their own format (no index column, adds `rgi7_reg`, `rgi6_reg`; D13), plus the global links file in `global_files/attributes/` (D14) | `t041_rgi6_links` | to review |
 | [T#48](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/48) | Invalid geometries: 7 C outlines (01, 13 ×3, 14, 15, 18) with a tiny nested second part; all G outlines are valid | Drop the nested part (`make_valid`), one valid Polygon each, same area | `t048_valid_c` | to review |
-| [R#1](https://github.com/GLIMS-RGI/rgi71_scripts/issues/1) | Topography from 2023 | Topographic attributes and hypsometry of G from RGITOPO 2026.1 | - | planned (phase 3) |
-| [T#54](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/54) | No topography for the C product | Topographic attributes and hypsometry for C | - | planned (phase 3) |
+| [T#54](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/54) | No topography for the C product | New columns `zmin_m … dem_source` after `area_km2` (as in G) and a new side file `hypsometry.csv` (format of G), from OGGM's RGITOPO run of December 2026 with the 7.0 settings (`https://cluster.klima.uni-bremen.de/~oggm/gdirs/oggm_v1.7/2026.11/rgitopo/`, input pinned by MD5 in `inputs/`). Logged as new columns and a new file (one entry per region) | `t054_c_topography` | to review |
 | [T#44](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/44) | No `src_date` for the C product | New column `src_date` after `o2region`: the date of the member glaciers (CtoG links) that cover the largest part of the complex (area-weighted mode, D9). 583 of 192,869 complexes have members of more than one date. The check accepts new columns logged as `new column <name>: ...` | `t044_c_src_date` | to review |
-| [R#1](https://github.com/GLIMS-RGI/rgi71_scripts/issues/1) | C metadata | Metadata for the new C columns | - | planned (phase 3) |
+| [R#1](https://github.com/GLIMS-RGI/rgi71_scripts/issues/1) | C metadata | Metadata entries for the new C columns, worded as in G | `t044_c_src_date`, `t054_c_topography` | to review |
 | [T#56](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/56) | No region-wide hypsometry | o1 and o2 hypsometry files | - | planned (phase 3) |
 | [T#52](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/52), [T#26](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/26) | No marine-terminating glaciers in region 19 | `term_type` from Kochtitzky's table (where is it?) | - | planned (phase 4) |
 | [T#53](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/53) | No lake-terminating glaciers | `term_type` from GLIMS-RGI/lake_terminating | - | planned (phase 4) |
@@ -39,6 +38,7 @@ Status: **to review** = implemented and checked, waiting for review; **planned**
 
 | Issue | Why |
 | --- | --- |
+| [R#1](https://github.com/GLIMS-RGI/rgi71_scripts/issues/1): new topography for G | Decided against (D17): a new run with the 7.0 settings reproduces the 7.0 topography for 98.9 % of the glaciers, the rest differs by rounding or by a few metres. G attributes and hypsometry stay as in 7.0 |
 | T#58, T#63 (missing glaciers), T#46, T#47, T#51, T#55, T#22, T#23, T#24, T#28–T#40 (mapping), T#3 | Outline changes: they go through GLIMS, for a future version |
 | [T#21](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/21) | Artifacts at divides in C: fixing them changes C outlines |
 | [T#60](https://github.com/GLIMS-RGI/rgi_issue_tracker/issues/60) | The links table lists all overlaps ≥ 200 m² by design (documentation only) |

@@ -125,7 +125,7 @@ class Build:
 
     def side(self, product, reg, name):
         """Path of a side file in the working copy (e.g. 'submission_info.csv')."""
-        if name not in cfg.SIDE_FILES[product]:
+        if name not in cfg.SIDE_FILES[product] + cfg.NEW_SIDE_FILES[product]:
             raise ValueError(f'{name} is not a side file of product {product}')
         return self.wdir(product, reg) / name
 

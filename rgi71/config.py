@@ -15,6 +15,16 @@ RGI6_LINKS_URL = 'https://cluster.klima.uni-bremen.de/~fmaussion/rgi7/rgi7_data/
 RGI6_LINKS_DIR = Path(os.environ.get('RGI6_LINKS_DIR', PROJECT_DIR / 'rgi7_data' / 'rgi7_rgi6_links'))
 RGI6_LINKS_MD5 = REPO_DIR / 'inputs' / 'rgi7_rgi6_links.md5'
 
+# Topography of the C product (T#54): OGGM's RGITOPO run of December 2026 (OGGM master
+# 373aa6c2, 2026-12-10; full log in the README.md at the top of the run), one DEM per
+# complex, files written by OGGM. On the Bremen cluster this URL is the folder below
+# /home/www/oggm; set RGITOPO_C_DIR to a copy of the files to run elsewhere. MD5 in inputs/.
+OGGM_URL = 'https://cluster.klima.uni-bremen.de/~oggm/'
+OGGM_WWW = Path('/home/www/oggm')
+RGITOPO_C_URL = OGGM_URL + 'gdirs/oggm_v1.7/2026.11/rgitopo/selected_dem/RGI70C/b_010/L1/summary/'
+RGITOPO_C_DIR = Path(os.environ.get('RGITOPO_C_DIR', OGGM_WWW / RGITOPO_C_URL.removeprefix(OGGM_URL)))
+RGITOPO_C_MD5 = REPO_DIR / 'inputs' / 'rgitopo_2026.11_RGI70C.md5'
+
 CORRECTIONS_DIR = REPO_DIR / 'corrections'
 TEMPLATES_DIR = REPO_DIR / 'templates'
 
@@ -56,6 +66,14 @@ SIDE_FILES = {
     'C': ('CtoG_links.json', 'attributes_metadata.json'),
     'I': ('attributes_metadata.json',),
     'L': ('attributes_metadata.json',),
+}
+# Side files that RGI 7.0 does not have and that a patch creates. The writer ships them if
+# the working copy has them; the check needs a bulk entry "new file: ..." for each.
+NEW_SIDE_FILES = {
+    'G': (),
+    'C': ('hypsometry.csv',),  # T#54
+    'I': (),
+    'L': (),
 }
 SHP_EXTS = ('shp', 'shx', 'dbf', 'prj', 'cpg')
 

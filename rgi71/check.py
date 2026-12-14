@@ -64,13 +64,21 @@ def split_type_changes(diffs, bulk):
 # A bulk entry "new column <column>: ..." (file attributes.csv, n = number of rows) says that a
 # patch added a column. The check then accepts the column in the CSV, its .dbf field and its
 # entry in attributes_metadata.json, and compares the other columns with 7.0.
-NEW_COLUMN = re.compile(r'new column (\w+): ')
+# One entry can name several columns: "new columns zmin_m, zmax_m: ...".
+NEW_COLUMN = re.compile(r'new columns? ([\w, ]+): ')
 
 
 def new_columns(bulk):
     """{column: n} of the columns added by patches, from their bulk entries."""
     e = bulk.loc[(bulk['file'] == 'attributes.csv') & bulk['description'].str.match(NEW_COLUMN)]
-    return {NEW_COLUMN.match(d).group(1): int(n) for d, n in zip(e['description'], e['n'])}
+    return {c.strip(): int(n) for d, n in zip(e['description'], e['n'])
+            for c in NEW_COLUMN.match(d).group(1).split(',')}
+
+
+def new_files(bulk, product):
+    """Side files of cfg.NEW_SIDE_FILES created by patches (bulk entry "new file: ...")."""
+    e = bulk.loc[bulk['description'].str.startswith('new file')]
+    return [n for n in cfg.NEW_SIDE_FILES[product] if n in set(e['file'])]
 
 
 def cell_diffs(a, b, key):
@@ -148,7 +156,9 @@ def check_region(root, product, reg):
     junk = [n for n in z70.namelist() if n.startswith(cfg.SKIP_PREFIXES) and not n.endswith('/')]
     readme_note = bulk_note('README')
     readme = cfg.readme_name(s71, prefixed=bool(readme_note))
-    expected = {n.replace(s70, s71) for n in z70.namelist() if not cfg.skip_member(n)} | {readme}
+    new_side = new_files(bulk, product)
+    expected = ({n.replace(s70, s71) for n in z70.namelist() if not cfg.skip_member(n)} | {readme}
+                | {f'{s71}-{n}' for n in new_side})
     got = set(z71.namelist())
     notes = ([f'not copied: {junk} (T#42)'] if junk else []) + ([readme_note] if readme_note else [])
     if expected != got:
@@ -257,6 +267,8 @@ def check_region(root, product, reg):
             add(name, 'CHANGED', note)
         else:
             add(name, 'FAIL', 'bytes differ and the log does not say the file was replaced')
+    for name in new_side:  # in the zip (checked with the zip members), nothing to compare with
+        add(name, 'CHANGED', bulk_note(name))
 
     return rows, n_explained
 

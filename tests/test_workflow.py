@@ -1,5 +1,5 @@
 """Tests of the workflow on small regions: 04 and 06 (T#59, T#41, aspect_sec, 9 names
-ending with a comma in 04), and 03, 11, 18 for G and C (T#66 names, T#48, T#44).
+ending with a comma in 04), and 03, 11, 18 for G and C (T#66 names, T#48, T#44, T#54).
 
 Run from the repository root, with a temporary folder in the session scratchpad
 (not /tmp or the project), e.g.:
@@ -48,7 +48,8 @@ def test_check_passes(build):
     files = ['attributes.csv'] + [n for v in cfg.SIDE_FILES.values() for n in v]
     changed = check.loc[(check['status'] == 'CHANGED') & check['item'].isin(files)]
     assert sorted(changed[['product', 'region', 'item']].values.tolist()) == [
-        ['C', '04', 'attributes_metadata.json'], ['C', '06', 'attributes_metadata.json'],  # T#44
+        ['C', '04', 'attributes_metadata.json'], ['C', '04', 'hypsometry.csv'],  # T#44, T#54
+        ['C', '06', 'attributes_metadata.json'], ['C', '06', 'hypsometry.csv'],
         ['G', '04', 'attributes.csv'], ['G', '04', 'rgi6_links.csv'], ['G', '04', 'submission_info.csv'],
         ['G', '06', 'rgi6_links.csv']]
     new = check.loc[check['item'] == 'attributes.csv (new columns)']
@@ -273,6 +274,47 @@ def test_t044_c_src_date(build2):
     assert '## New attributes' in md and 'Affects: the C product, regions 03, 11, 18. Patch `t044_c_src_date`.' in md
 
 
+def test_t054_c_topography(build):
+    import pyogrio
+    from rgi71.patches.t054_c_topography import COLUMNS
+    c_stem, g_stem = cfg.stem(cfg.PREFIX_OUT, 'C', '06'), cfg.stem(cfg.PREFIX_OUT, 'G', '06')
+    with zipfile.ZipFile(region_zip(build, 'C', '06')) as z:
+        c = tables.read_csv_text(io.BytesIO(z.read(f'{c_stem}-attributes.csv'))).set_index('rgi_id')
+        ch = tables.read_csv_text(io.BytesIO(z.read(f'{c_stem}-hypsometry.csv'))).set_index('rgi_id')
+        meta = json.loads(z.read(f'{c_stem}-attributes_metadata.json'))
+    with zipfile.ZipFile(region_zip(build, 'G', '06')) as z:
+        g = tables.read_csv_text(io.BytesIO(z.read(f'{g_stem}-attributes.csv'))).set_index('rgi_id')
+        gh = tables.read_csv_text(io.BytesIO(z.read(f'{g_stem}-hypsometry.csv'))).set_index('rgi_id')
+    assert list(c.columns) == ['o1region', 'o2region', 'src_date', 'cenlon', 'cenlat', 'utm_zone', 'area_km2'] + COLUMNS
+    assert list(meta)[:-1] == ['rgi_id'] + list(c.columns) and meta['aspect_sec']['datatype'] == 'int'
+    assert list(ch.columns) == list(gh.columns)  # area_km2 and the same bins as G in region 06
+    assert (ch.drop(columns='area_km2').astype(int).sum(axis=1) == 1000).all()
+    # C-06-00001 is one glacier, G-06-00001: same topography as in 7.0 (written shorter)
+    cid, gid = f'{cfg.PREFIX_OUT}-C-06-00001', f'{cfg.PREFIX_OUT}-G-06-00001'
+    assert c.loc[cid, 'aspect_deg'] == '257.60953' and g.loc[gid, 'aspect_deg'] == '257.6095275878906'
+    for col in COLUMNS:
+        assert (c.loc[cid, col] == g.loc[gid, col]) if col == 'dem_source' else \
+            abs(float(c.loc[cid, col]) - float(g.loc[gid, col])) < 1e-4
+    assert ch.loc[cid].iloc[1:].tolist() == gh.loc[gid].iloc[1:].tolist()
+    shp = pyogrio.read_dataframe(_shp(build, 'C', '06'), columns=['dem_source'], read_geometry=False)
+    assert shp['dem_source'].value_counts().to_dict() == {'COPDEM30': 280, 'COPDEM90': 10}
+    md = (build.release / cfg.CHANGES_NAME).read_text(encoding='utf-8')
+    assert 'Affects: the C product, regions 04, 06. Patch `t054_c_topography`.' in md
+
+
+def test_t054_read_source(tmp_path):
+    from rgi71.patches.t054_c_topography import read_source
+    head = ('rgi_id,area_km2,area_grid_km2,valid_dem_perc,grid_dx,zmin_m,zmax_m,zmed_m,zmean_m,terminus_lon,'
+            'terminus_lat,slope_deg,aspect_deg,aspect_sec,dem_source,-25,25,75\n')
+    f = tmp_path / 'h.csv'
+    f.write_text(head + 'C-1,1.0,1.0,1.0,10.0,0.5,90.1,40.2,41.3,0,0,10.5,100.25,3.0,COPDEM30,,600.0,400.0\n')
+    attrs, hyps = read_source(f)
+    assert attrs['aspect_sec'].tolist() == [3] and hyps.iloc[0].tolist() == ['C-1', 0, 600, 400]
+    f.write_text(head + 'C-1,1.0,1.0,1.0,10.0,0.5,90.1,40.2,41.3,0,0,10.5,100.25,3.0,COPDEM30,,600.0,399.0\n')
+    with pytest.raises(ValueError, match='summing to 1000'):
+        read_source(f)
+
+
 def test_t059(build):
     changes = build.load_changes()
     changes = changes.loc[changes['patch'] == 't059_analysts']
@@ -407,6 +449,19 @@ def test_unlogged_new_column_fails_the_check(tmp_path, monkeypatch):
     check = pd.read_csv(out / 'report' / 'check.csv', dtype=str)
     fail = check.loc[check['status'] == 'FAIL']
     assert sorted(fail['item']) == ['.dbf fields', 'attributes.csv', 'attributes_metadata.json']
+
+
+def test_unlogged_new_file_fails_the_check(tmp_path, monkeypatch):
+    def apply(build):  # ships a new side file without the bulk entry
+        build.side('C', '06', 'hypsometry.csv').write_text('"rgi_id"\n')
+
+    rogue = types.SimpleNamespace(__name__='rogue', ISSUE='test', TITLE='rogue', apply=apply)
+    monkeypatch.setattr(patches_mod, 'PATCHES', [p for p in patches_mod.PATCHES
+                                                 if patches_mod.name(p) != 't054_c_topography'] + [rogue])
+    out = tmp_path / 'b'
+    assert main(['build', '--out', str(out), '--regions', '06', '--products', 'G', 'C']) == 1
+    check = pd.read_csv(out / 'report' / 'check.csv', dtype=str)
+    assert check.loc[check['status'] == 'FAIL', 'item'].tolist() == ['zip members']
 
 
 def test_type_change_does_not_hide_a_value_change(tmp_path, monkeypatch):
