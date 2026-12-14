@@ -1,5 +1,5 @@
-"""Tests of the workflow on small regions: 04 and 06 (T#59, T#41, aspect_sec), and
-03, 11, 18 for G and C (T#66 names, T#48).
+"""Tests of the workflow on small regions: 04 and 06 (T#59, T#41, aspect_sec, 9 names
+ending with a comma in 04), and 03, 11, 18 for G and C (T#66 names, T#48).
 
 Run from the repository root, with a temporary folder in the session scratchpad
 (not /tmp or the project), e.g.:
@@ -17,7 +17,7 @@ from rgi71 import patches as patches_mod
 from rgi71 import tables
 from rgi71.__main__ import main
 from rgi71.build import Build
-from rgi71.corrections import CorrectionError, apply_side_table
+from rgi71.corrections import CorrectionError, apply_attribute_table, apply_side_table
 from rgi71.inputs import InputError, check_inputs
 from rgi71.write import region_zip
 
@@ -43,11 +43,12 @@ def build2(tmp_path_factory):
 def test_check_passes(build):
     check = pd.read_csv(build.report / 'check.csv', dtype=str, keep_default_na=False)
     assert (check['status'] != 'FAIL').all()
-    # the value tables that changed in 04 and 06: T#59 and T#41
+    # the value tables that changed in 04 and 06: T#59, T#41 and the names of 04 (T#66)
     files = ['attributes.csv'] + [n for v in cfg.SIDE_FILES.values() for n in v]
     changed = check.loc[(check['status'] == 'CHANGED') & check['item'].isin(files)]
     assert sorted(changed[['product', 'region', 'item']].values.tolist()) == [
-        ['G', '04', 'rgi6_links.csv'], ['G', '04', 'submission_info.csv'], ['G', '06', 'rgi6_links.csv']]
+        ['G', '04', 'attributes.csv'], ['G', '04', 'rgi6_links.csv'], ['G', '04', 'submission_info.csv'],
+        ['G', '06', 'rgi6_links.csv']]
     # aspect_sec written as int: a type change, values unchanged
     types = check.loc[check['item'] == 'attributes.csv (types)']
     assert types[['product', 'region', 'status']].values.tolist() == [['G', '04', 'CHANGED']]
@@ -105,8 +106,11 @@ def test_changelog(build):
     assert '#42' not in md  # no checkpoint files in 04 and 06
     # D5: the values changed one by one are shipped, and only the patches with values link to them
     csv = pd.read_csv(build.release / 'global_files' / cfg.CHANGES_CSV_NAME, dtype=str)
-    assert csv[['issue', 'region', 'key', 'column']].values.tolist() == [['T#59', '04', '589', 'analysts']]
-    assert md.count(f'(global_files/{cfg.CHANGES_CSV_NAME})') == 1
+    assert csv.loc[csv['issue'] == 'T#59', ['region', 'key', 'column']].values.tolist() == [['04', '589', 'analysts']]
+    names = csv.loc[csv['issue'] == 'T#66']
+    assert len(names) == 9 and set(names['region']) == {'04'} and set(names['column']) == {'glac_name'}
+    assert len(csv) == 10
+    assert md.count(f'(global_files/{cfg.CHANGES_CSV_NAME})') == 2  # the T#59 and T#66 names entries
     assert f'(global_files/{cfg.CHANGES_CSV_NAME})' in readme
 
 
@@ -191,6 +195,35 @@ def test_t066_names(build2):
     assert 'regions 03 (1), 11 (145): 146 values (`glac_name`)' in md
 
 
+def test_clean_names():
+    from rgi71.patches.t066_names_cleanup import clean
+    assert clean('Alexander Island,') == ('Alexander Island', 'ending')
+    assert clean('Austfonna, -') == ('Austfonna', 'ending')
+    assert clean('NN,') == ('NN', 'ending')
+    assert clean('<Null>') == ('', 'null')
+    for name in ['du Col de Sirac?', 'Cima Vertana Sud Ovest / -', 'None', 'Plain', '', 'A, B']:
+        assert clean(name) == (name, None)
+
+
+def test_t066_names_cleanup(build2):
+    import pyogrio
+    ch = build2.load_changes()
+    names = ch.loc[ch['patch'] == 't066_names_cleanup']
+    assert names.groupby('region').size().to_dict() == {'03': 4, '11': 90}
+    assert set(names['column']) == {'glac_name'}
+    # the table (corrections/t066_names_cleanup.csv) and the rules
+    ferpecle = names.loc[names['old'] == 'FERP?CLE GLACIER DE']
+    assert ferpecle['new'].tolist() == ['FERPÈCLE GLACIER DE']
+    shp = pyogrio.read_dataframe(_shp(build2, 'G', '11'), columns=['glac_name'], read_geometry=False)
+    assert 'FERPÈCLE GLACIER DE' in set(shp['glac_name'])
+    for reg in ('03', '11'):
+        shp = pyogrio.read_dataframe(_shp(build2, 'G', reg), columns=['glac_name'], read_geometry=False)
+        assert not shp['glac_name'].str.contains(r',$|, -$', na=False).any()
+    md = (build2.release / cfg.CHANGES_NAME).read_text(encoding='utf-8')
+    assert 'regions 03 (4), 11 (90): 94 values (`glac_name`)' in md
+    assert "can't be repaired" not in md
+
+
 def test_t048_valid_c(build2):
     import pyogrio
     import shapely
@@ -205,6 +238,7 @@ def test_t048_valid_c(build2):
 
 def test_t059(build):
     changes = build.load_changes()
+    changes = changes.loc[changes['patch'] == 't059_analysts']
     assert len(changes) == 1
     assert changes.iloc[0]['issue'] == 'T#59'
     zp = region_zip(build, 'G', '04')
@@ -272,6 +306,19 @@ def test_correction_old_value_must_match(tmp_path):
     b.current_patch = types.SimpleNamespace(__name__='test', ISSUE='test')
     with pytest.raises(CorrectionError, match='expects'):
         apply_side_table(b, bad, 'submission_info.csv', key='subm_id')
+
+
+def test_attribute_correction_old_value_must_match(tmp_path):
+    out = tmp_path / 'b'
+    assert main(['build', '--out', str(out), '--regions', '06', '--products', 'G', '--until', 'd01_ids_v71']) == 0
+    b = Build.open(out)
+    rgi_id = b.read('G', '06')['rgi_id'].iloc[0]
+    bad = tmp_path / 'bad.csv'
+    pd.DataFrame([{'product': 'G', 'region': '06', 'rgi_id': rgi_id, 'column': 'glac_name',
+                   'old': 'Not its name', 'new': 'x', 'source': 'test'}]).to_csv(bad, index=False)
+    b.current_patch = types.SimpleNamespace(__name__='test', ISSUE='test')
+    with pytest.raises(CorrectionError, match='expects'):
+        apply_attribute_table(b, bad)
 
 
 def test_unlogged_change_fails_the_check(tmp_path, monkeypatch):

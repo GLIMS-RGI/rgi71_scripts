@@ -15,13 +15,15 @@ new_... (problem without an issue yet).
 import logging
 
 from . import (d01_ids_v71, new_aspect_sec_int, t041_rgi6_links, t043_2d, t048_valid_c,
-               t049_readme_names, t059_analysts, t066_names_encoding, t066_shp_utf8)
+               t049_readme_names, t059_analysts, t066_names_cleanup, t066_names_encoding,
+               t066_shp_utf8)
 
 PATCHES = [
     t041_rgi6_links,  # before d01: the corrected files have 7.0 ids, which d01 renames
     d01_ids_v71,
     t059_analysts,
     t066_names_encoding,
+    t066_names_cleanup,  # after d01 (its table has 7.1 ids)
     new_aspect_sec_int,
     t043_2d,
     t048_valid_c,  # after t043: works on 2D geometries

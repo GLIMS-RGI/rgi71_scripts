@@ -27,9 +27,9 @@ had been read as Latin-1, e.g. `BessedÃ¸rbreen` for `Bessedørbreen`, or `14Ð
 (with a Cyrillic а). Swiss names written in a DOS code page (CP437) had been read as Latin-1:
 they showed invisible control characters, e.g. `Mont V\x82lan-W` for `Mont Vélan-W`. Both
 errors are repaired without loss, in the attribute tables and in the shapefiles. Letters are
-kept as submitted, including Cyrillic ones. Names in which a character had already been
-replaced by `?` in GLIMS (e.g. `Gl. Casta?o Overa`) can't be repaired from GLIMS data and are
-unchanged.
+kept as submitted, including Cyrillic ones. Names in which GLIMS had replaced a character by
+`?` (e.g. `Gl. Casta?o Overa`) are not an encoding error: they have their own entry in this
+change log.
 """
 
 # Repaired names per kind and region (2026-12-07, all 19 regions)
