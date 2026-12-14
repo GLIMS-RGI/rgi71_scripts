@@ -129,8 +129,8 @@ class Build:
             raise ValueError(f'{name} is not a side file of product {product}')
         return self.wdir(product, reg) / name
 
-    def read_side_csv(self, product, reg, name):
-        return tables.read_side_csv(self.side(product, reg, name))
+    def read_side_csv(self, product, reg, name, **kwargs):
+        return tables.read_side_csv(self.side(product, reg, name), **kwargs)
 
     def write_side_csv(self, product, reg, name, df):
         tables.write_side_csv(df, self.side(product, reg, name))

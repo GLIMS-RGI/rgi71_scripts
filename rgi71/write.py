@@ -21,6 +21,7 @@ import zipfile
 
 from . import changelog
 from . import config as cfg
+from . import hypsometry
 from . import tables
 from .build import Build
 from .inputs import md5
@@ -41,6 +42,10 @@ def global_attributes_zip(build, product):
 
 def global_links_zip(build):
     return build.release / 'global_files' / 'attributes' / f'{cfg.PREFIX_OUT}-G-global-rgi6_links.csv.zip'
+
+
+def region_hypsometry_path(build, product, level):
+    return build.release / 'global_files' / 'attributes' / hypsometry.file_name(cfg.PREFIX_OUT, product, level)
 
 
 def regions_zip(build):
@@ -136,6 +141,12 @@ def write_globals(root):
         # global RGI6 links, the same way (T#41)
         if product == 'G' and fmt.get('global_rgi6_links', False):
             _global_csv(b, product, 'rgi6_links.csv', global_links_zip(b))
+        # region-wide hypsometry (T#56)
+        if fmt.get('region_hypsometry', False) and product in hypsometry.PRODUCTS:
+            parts = [(b.read(product, r)[['rgi_id', 'o1region', 'o2region']],
+                      b.read_side_csv(product, r, 'hypsometry.csv', dtype={'rgi_id': str})) for r in b.regions]
+            for level, df in hypsometry.region_hypsometry(parts).items():
+                region_hypsometry_path(b, product, level).write_bytes(hypsometry.to_csv_bytes(df))
 
     # regions zip: same content as 7.0, version 7.1 in the names (D6)
     rd = b.files / f'{cfg.PREFIX_OUT}-regions'

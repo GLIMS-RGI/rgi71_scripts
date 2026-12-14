@@ -1,5 +1,5 @@
 """Tests of the workflow on small regions: 04 and 06 (T#59, T#41, aspect_sec, 9 names
-ending with a comma in 04), and 03, 11, 18 for G and C (T#66 names, T#48, T#44, T#54).
+ending with a comma in 04), and 03, 11, 18 for G and C (T#66 names, T#48, T#44, T#54, T#56).
 
 Run from the repository root, with a temporary folder in the session scratchpad
 (not /tmp or the project), e.g.:
@@ -315,6 +315,35 @@ def test_t054_read_source(tmp_path):
         read_source(f)
 
 
+def test_region_hypsometry():
+    from rgi71.hypsometry import region_hypsometry
+    # two regions with different bands: every band of the product is kept (the T#56 code
+    # kept only the bands of the first region)
+    a1 = pd.DataFrame({'rgi_id': ['a', 'b'], 'o1region': ['01', '01'], 'o2region': ['01-01', '01-02']})
+    h1 = pd.DataFrame({'rgi_id': ['a', 'b'], 'area_km2': [2., 1.], '25': [500, 1000], '75': [500, 0]})
+    a2 = pd.DataFrame({'rgi_id': ['c'], 'o1region': ['02'], 'o2region': ['02-01']})
+    h2 = pd.DataFrame({'rgi_id': ['c'], 'area_km2': [4.], '175': [250], '225': [750]})
+    out = region_hypsometry([(a1, h1), (a2, h2)])
+    assert out['o1'].index.tolist() == [25, 75, 125, 175, 225]
+    assert out['o1']['01'].tolist() == [2., 1., 0., 0., 0.] and out['o1']['02'].tolist() == [0., 0., 0., 1., 3.]
+    assert list(out['o2'].columns) == ['01-01', '01-02', '02-01'] and out['o2']['01-02'].tolist() == [1., 0., 0., 0., 0.]
+
+
+def test_t056_region_hypsometry(build):
+    from rgi71.write import region_hypsometry_path
+    for product in ('G', 'C'):
+        area = pd.concat([build.read(product, r)[['o1region', 'o2region', 'area_km2']] for r in ('04', '06')])
+        for level, col in (('o1', 'o1region'), ('o2', 'o2region')):
+            df = pd.read_csv(region_hypsometry_path(build, product, level), index_col=0)
+            total = area.groupby(col)['area_km2'].sum()
+            assert list(df.columns) == list(total.index)
+            assert (abs(df.sum().to_numpy() - total.to_numpy()) < 1e-6).all()
+            assert (df.index.to_numpy()[1:] - df.index.to_numpy()[:-1] == 50).all() and not df.isna().any().any()
+    check = pd.read_csv(build.report / 'check.csv', dtype=str)
+    rows = check.loc[check['item'].str.startswith('region-wide hypsometry')]
+    assert len(rows) == 4 and (rows['status'] == 'CHANGED').all()
+
+
 def test_t059(build):
     changes = build.load_changes()
     changes = changes.loc[changes['patch'] == 't059_analysts']
@@ -456,8 +485,8 @@ def test_unlogged_new_file_fails_the_check(tmp_path, monkeypatch):
         build.side('C', '06', 'hypsometry.csv').write_text('"rgi_id"\n')
 
     rogue = types.SimpleNamespace(__name__='rogue', ISSUE='test', TITLE='rogue', apply=apply)
-    monkeypatch.setattr(patches_mod, 'PATCHES', [p for p in patches_mod.PATCHES
-                                                 if patches_mod.name(p) != 't054_c_topography'] + [rogue])
+    monkeypatch.setattr(patches_mod, 'PATCHES', [p for p in patches_mod.PATCHES if patches_mod.name(p) not in
+                                                 ('t054_c_topography', 't056_region_hypsometry')] + [rogue])
     out = tmp_path / 'b'
     assert main(['build', '--out', str(out), '--regions', '06', '--products', 'G', 'C']) == 1
     check = pd.read_csv(out / 'report' / 'check.csv', dtype=str)

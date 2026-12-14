@@ -22,9 +22,11 @@ import pyogrio
 import shapely
 
 from . import config as cfg
+from . import hypsometry
 from . import tables
 from .build import Build
-from .write import global_attributes_zip, global_links_zip, global_zip, region_zip, regions_zip
+from .write import (global_attributes_zip, global_links_zip, global_zip, region_hypsometry_path, region_zip,
+                    regions_zip)
 
 # Side CSVs compared value by value when they differ, with their key column
 KEYED_SIDE_CSV = {'submission_info.csv': 'subm_id', 'hypsometry.csv': 'rgi_id'}
@@ -318,6 +320,29 @@ def check_globals(root):
                 ok = global_csv_ok('rgi6_links.csv', global_links_zip(b))
                 add(product, 'global RGI6 links CSV', 'CHANGED' if ok else 'FAIL',
                     'new file' if ok else 'not the concatenation of the regional files')
+
+        # region-wide hypsometry (T#56): recomputed from the regional zips; each region's
+        # total must be the area of its glaciers
+        paths = {lv: region_hypsometry_path(b, product, lv) for lv in hypsometry.LEVELS}
+        want = b.read_format().get('region_hypsometry', False) and product in hypsometry.PRODUCTS
+        has = [p.exists() for p in paths.values()]
+        if any(has) != want or all(has) != want:
+            add(product, 'region-wide hypsometry', 'FAIL', f'expected: {want}, found: {has}')
+        elif want:
+            zips = [zipfile.ZipFile(region_zip(b, product, r)) for r in b.regions]
+            parts = hypsometry.read_parts_from_zips(
+                [(z, cfg.stem(cfg.PREFIX_OUT, product, r)) for z, r in zip(zips, b.regions)])
+            expected = hypsometry.region_hypsometry(parts)
+            area = pd.concat([a.assign(area_km2=h['area_km2'].to_numpy()) for a, h in parts])
+            for lv, p in paths.items():
+                df = pd.read_csv(p, index_col=0, dtype=float)
+                total = area.groupby(hypsometry.LEVELS[lv])['area_km2'].sum()
+                ok = (p.read_bytes() == hypsometry.to_csv_bytes(expected[lv])
+                      and list(df.columns) == list(total.index)
+                      and np.allclose(df.sum().to_numpy(), total.to_numpy(), rtol=1e-9, atol=1e-6))
+                add(product, f'region-wide hypsometry {lv}', 'CHANGED' if ok else 'FAIL',
+                    f'new file, {df.shape[1]} regions, {df.shape[0]} bands' if ok
+                    else 'differs from the regional files, or a region total is not its area')
 
         readme = region_zip(b, product, b.regions[0]).parent / 'README.md'
         add(product, 'product folder README', 'OK' if readme.exists() else 'FAIL')

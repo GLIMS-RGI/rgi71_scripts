@@ -88,6 +88,7 @@ FORMAT_70 = {
     'shp_encoding': 'ISO-8859-1',
     'readme_prefixed': False,  # README.md in every zip (T#49)
     'global_rgi6_links': False,  # global RGI6 links file in global_files/attributes (T#41)
+    'region_hypsometry': False,  # region-wide hypsometry files in global_files/attributes (T#56)
 }
 
 # README of the zips and of the product folders, and README at the top of the release
