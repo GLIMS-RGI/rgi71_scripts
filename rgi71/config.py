@@ -15,9 +15,9 @@ RGI6_LINKS_URL = 'https://cluster.klima.uni-bremen.de/~fmaussion/rgi7/rgi7_data/
 RGI6_LINKS_DIR = Path(os.environ.get('RGI6_LINKS_DIR', PROJECT_DIR / 'rgi7_data' / 'rgi7_rgi6_links'))
 RGI6_LINKS_MD5 = REPO_DIR / 'inputs' / 'rgi7_rgi6_links.md5'
 
-# Topography of the C product (T#54): OGGM's RGITOPO run of December 2026 (OGGM master
-# 373aa6c2, 2026-12-10; full log in the README.md at the top of the run), one DEM per
-# complex, files written by OGGM. On the Bremen cluster this URL is the folder below
+# Aspect of the complexes of more than one glacier (T#54): OGGM's RGITOPO run of December
+# 2026 (OGGM master 373aa6c2, 2026-12-10; full log in the README.md at the top of the run),
+# one DEM per complex, files written by OGGM. On the Bremen cluster this URL is the folder below
 # /home/www/oggm; set RGITOPO_C_DIR to a copy of the files to run elsewhere. MD5 in inputs/.
 OGGM_URL = 'https://cluster.klima.uni-bremen.de/~oggm/'
 OGGM_WWW = Path('/home/www/oggm')

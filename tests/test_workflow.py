@@ -289,30 +289,69 @@ def test_t054_c_topography(build):
     assert list(meta)[:-1] == ['rgi_id'] + list(c.columns) and meta['aspect_sec']['datatype'] == 'int'
     assert list(ch.columns) == list(gh.columns)  # area_km2 and the same bins as G in region 06
     assert (ch.drop(columns='area_km2').astype(int).sum(axis=1) == 1000).all()
-    # C-06-00001 is one glacier, G-06-00001: same topography as in 7.0 (written shorter)
+    # C-06-00001 is one glacier, G-06-00001: the values of the glacier
     cid, gid = f'{cfg.PREFIX_OUT}-C-06-00001', f'{cfg.PREFIX_OUT}-G-06-00001'
-    assert c.loc[cid, 'aspect_deg'] == '257.60953' and g.loc[gid, 'aspect_deg'] == '257.6095275878906'
-    for col in COLUMNS:
-        assert (c.loc[cid, col] == g.loc[gid, col]) if col == 'dem_source' else \
-            abs(float(c.loc[cid, col]) - float(g.loc[gid, col])) < 1e-4
+    assert c.loc[cid, COLUMNS[:-1]].tolist() == g.loc[gid, COLUMNS[:-1]].tolist()
     assert ch.loc[cid].iloc[1:].tolist() == gh.loc[gid].iloc[1:].tolist()
+    # C-06-00002 has seven glaciers: min, max and area-weighted means of its glaciers
+    links = json.loads((build.wdir('C', '06') / 'CtoG_links.json').read_text())
+    cid = f'{cfg.PREFIX_OUT}-C-06-00002'
+    members = g.loc[links[cid], ['area_km2', 'zmin_m', 'zmax_m', 'zmean_m', 'slope_deg']].astype(float)
+    assert len(members) > 1
+    w = members['area_km2'] / members['area_km2'].sum()
+    assert float(c.loc[cid, 'zmin_m']) == members['zmin_m'].min()
+    assert float(c.loc[cid, 'zmax_m']) == members['zmax_m'].max()
+    assert abs(float(c.loc[cid, 'zmean_m']) - (w * members['zmean_m']).sum()) < 1e-9
+    assert abs(float(c.loc[cid, 'slope_deg']) - (w * members['slope_deg']).sum()) < 1e-9
+    hyps = (gh.loc[links[cid]].iloc[:, 1:].astype(float).mul(w, axis=0)).sum()
+    assert (ch.loc[cid].iloc[1:].astype(int) - hyps).abs().max() < 1
     shp = pyogrio.read_dataframe(_shp(build, 'C', '06'), columns=['dem_source'], read_geometry=False)
-    assert shp['dem_source'].value_counts().to_dict() == {'COPDEM30': 280, 'COPDEM90': 10}
+    assert shp['dem_source'].value_counts().to_dict() == {'RGI7G': 290}
     md = (build.release / cfg.CHANGES_NAME).read_text(encoding='utf-8')
     assert 'Affects: the C product, regions 04, 06. Patch `t054_c_topography`.' in md
 
 
-def test_t054_read_source(tmp_path):
-    from rgi71.patches.t054_c_topography import read_source
+def test_t054_read_aspect(tmp_path):
+    from rgi71.patches.t054_c_topography import read_aspect
     head = ('rgi_id,area_km2,area_grid_km2,valid_dem_perc,grid_dx,zmin_m,zmax_m,zmed_m,zmean_m,terminus_lon,'
             'terminus_lat,slope_deg,aspect_deg,aspect_sec,dem_source,-25,25,75\n')
     f = tmp_path / 'h.csv'
     f.write_text(head + 'C-1,1.0,1.0,1.0,10.0,0.5,90.1,40.2,41.3,0,0,10.5,100.25,3.0,COPDEM30,,600.0,400.0\n')
-    attrs, hyps = read_source(f)
-    assert attrs['aspect_sec'].tolist() == [3] and hyps.iloc[0].tolist() == ['C-1', 0, 600, 400]
-    f.write_text(head + 'C-1,1.0,1.0,1.0,10.0,0.5,90.1,40.2,41.3,0,0,10.5,100.25,3.0,COPDEM30,,600.0,399.0\n')
-    with pytest.raises(ValueError, match='summing to 1000'):
-        read_source(f)
+    assert read_aspect(f).values.tolist() == [['C-1', 100.25, 3]]
+    f.write_text(head + 'C-1,1.0,1.0,1.0,10.0,0.5,90.1,40.2,41.3,0,0,10.5,,3.0,COPDEM30,,600.0,400.0\n')
+    with pytest.raises(ValueError, match='missing aspect'):
+        read_aspect(f)
+
+
+def test_t054_from_glaciers():
+    import numpy as np
+    from rgi71.patches.t054_c_topography import from_glaciers, round_permille
+    g = pd.DataFrame({'rgi_id': ['g1', 'g2', 'g3'], 'area_km2': [1.0, 3.0, 2.0], 'zmin_m': [10.0, 60.0, 5.0],
+                      'zmax_m': [90.0, 140.0, 95.0], 'zmed_m': [40.0, 110.0, 50.0], 'zmean_m': [45.0, 100.0, 48.0],
+                      'slope_deg': [10.0, 20.0, 12.0], 'aspect_deg': [90.0, 180.0, 10.0], 'aspect_sec': [3.0, 5.0, 1.0],
+                      'dem_source': ['COPDEM30', 'COPDEM90', 'COPDEM30']})
+    gh = pd.DataFrame({'rgi_id': ['g1', 'g2', 'g3'], 'area_km2': [1.0, 3.0, 2.0], '25': [500, 0, 300],
+                       '75': [500, 400, 700], '125': [0, 600, 0]})
+    a, h, multi = from_glaciers({'c1': ['g1', 'g2'], 'c2': ['g3']}, g, gh)
+    assert multi == ['c1'] and list(a.index) == ['c1', 'c2']
+    assert a.loc['c1', ['zmin_m', 'zmax_m', 'zmean_m', 'slope_deg']].tolist() == [10.0, 140.0, 86.25, 17.5]
+    assert np.isnan(a.loc['c1', 'aspect_deg']) and a['dem_source'].tolist() == ['RGI7G', 'RGI7G']
+    assert h.tolist() == [[125, 425, 450], [300, 700, 0]]  # c1: (1 * g1 + 3 * g2) / 4
+    assert a.loc['c1', 'zmed_m'] == 50 + 50 * (500 - 125) / 425
+    assert a.loc['c2'].tolist()[:-1] == g.iloc[2, 2:-1].tolist()
+    with pytest.raises(ValueError, match='same glaciers'):
+        from_glaciers({'c1': ['g1', 'g2']}, g, gh)
+    # the rounding of OGGM (gis.compute_hypsometry_attributes)
+    rng = np.random.default_rng(0)
+    x = rng.random((200, 30)) ** 4
+    x = x / x.sum(axis=1, keepdims=True) * 1000
+    for row, r in zip(x, round_permille(x)):
+        hi, hup = np.floor(row).astype(int), np.ceil(row).astype(int)
+        for i in np.argsort(hup - row):
+            hi[i] = hup[i]
+            if hi.sum() == 1000:
+                break
+        assert r.tolist() == hi.tolist()
 
 
 def test_region_hypsometry():
