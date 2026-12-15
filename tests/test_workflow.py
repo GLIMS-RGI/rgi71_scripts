@@ -50,10 +50,14 @@ def test_check_passes(build):
     assert sorted(changed[['product', 'region', 'item']].values.tolist()) == [
         ['C', '04', 'attributes_metadata.json'], ['C', '04', 'hypsometry.csv'],  # T#44, T#54
         ['C', '06', 'attributes_metadata.json'], ['C', '06', 'hypsometry.csv'],
-        ['G', '04', 'attributes.csv'], ['G', '04', 'rgi6_links.csv'], ['G', '04', 'submission_info.csv'],
-        ['G', '06', 'rgi6_links.csv']]
+        ['G', '04', 'attributes.csv'], ['G', '04', 'attributes_metadata.json'],  # T#53 (lake_cat)
+        ['G', '04', 'rgi6_links.csv'], ['G', '04', 'submission_info.csv'],
+        ['G', '06', 'attributes_metadata.json'], ['G', '06', 'rgi6_links.csv']]
     new = check.loc[check['item'] == 'attributes.csv (new columns)']
-    assert new[['product', 'region', 'status']].values.tolist() == [['C', '04', 'CHANGED'], ['C', '06', 'CHANGED']]
+    assert sorted(new[['product', 'region', 'status']].values.tolist()) == [
+        ['C', '04', 'CHANGED'], ['C', '06', 'CHANGED'], ['G', '04', 'CHANGED'], ['G', '06', 'CHANGED']]
+    bulk_values = check.loc[check['item'] == 'attributes.csv (bulk values)']  # T#53 term_type
+    assert sorted(bulk_values[['product', 'region', 'status']].values.tolist()) == [['G', '04', 'CHANGED'], ['G', '06', 'CHANGED']]
     # aspect_sec written as int: a type change, values unchanged
     types = check.loc[check['item'] == 'attributes.csv (types)']
     assert types[['product', 'region', 'status']].values.tolist() == [['G', '04', 'CHANGED']]
@@ -390,27 +394,47 @@ def test_t052_term_type_19(tmp_path_factory):
     b = Build.open(out)
     check = pd.read_csv(b.report / 'check.csv', dtype=str, keep_default_na=False)
     assert (check['status'] != 'FAIL').all()
-    shp = pyogrio.read_dataframe(_shp(b, 'G', '19'), columns=['term_type'], read_geometry=False)
-    # 5 (shelf, RGI 6 code) -> 3; DEL and 9 stay 9
-    assert shp['term_type'].value_counts().to_dict() == {0: 1185, 1: 1168, 3: 237, 9: 124, 2: 28}
-    changes = pd.read_csv(b.report / 'changes.csv', dtype=str)
-    tt = changes.loc[changes['column'] == 'term_type']
-    assert len(tt) == 2618 and (tt['old'] == '9').all() and set(tt['new']) == {'0', '1', '2', '3'}
+    shp = pyogrio.read_dataframe(_shp(b, 'G', '19'), columns=['term_type', 'lake_cat'], read_geometry=False)
+    # lake_cat 0, 1 -> land; 2, 3 -> lake; 98 -> shelf (3); 99 -> marine (1)
+    assert shp['term_type'].value_counts().to_dict() == {0: 1472, 1: 1062, 3: 186, 2: 22}
+    assert shp['lake_cat'].value_counts().to_dict() == {0: 2710, 1: 10, 2: 11, 3: 11}
+    assert 'term_type' not in set(pd.read_csv(b.report / 'changes.csv', dtype=str)['column'])
     md = (b.release / cfg.CHANGES_NAME).read_text(encoding='utf-8')
-    assert 'Affects: the G product, region 19: 2,618 values (`term_type`).' in md
+    assert 'Affects: the G product, region 19: 2,742 values (`term_type`), not listed one by one.' in md
 
 
-def test_t052_read_source(tmp_path):
-    from rgi71.patches.t052_term_type_19 import read_source
-    f = tmp_path / 't.csv'
-    f.write_text('rgi_id,glims_id,updated_term_type\nA,ga,5\nB,gb,DEL\nB,gb,DEL\nC,gc,1\n')
-    assert read_source(f) == {'A': ('ga', 3), 'B': ('gb', None), 'C': ('gc', 1)}
-    f.write_text('rgi_id,glims_id,updated_term_type\nA,ga,5\nA,ga,1\n')
-    with pytest.raises(ValueError, match='two values'):
-        read_source(f)
-    f.write_text('rgi_id,glims_id,updated_term_type\nA,ga,4\n')
-    with pytest.raises(ValueError, match='unknown codes'):
-        read_source(f)
+def test_t053_lake_terminating(build):
+    import pyogrio
+    from rgi71 import lakes
+    shp = pyogrio.read_dataframe(_shp(build, 'G', '06'), columns=['term_type', 'lake_cat'], read_geometry=False)
+    assert shp['term_type'].value_counts().to_dict() == {0: 554, 2: 13, 1: 1}
+    assert shp['lake_cat'].value_counts().to_dict() == {0: 540, 1: 14, 2: 9, 3: 5}
+    # G-06-00227 is marine-terminating in 7.0 and keeps it, whatever its lake category
+    with zipfile.ZipFile(region_zip(build, 'G', '06')) as z:
+        stem = cfg.stem(cfg.PREFIX_OUT, 'G', '06')
+        g = tables.read_csv_text(io.BytesIO(z.read(f'{stem}-attributes.csv'))).set_index('rgi_id')
+        meta = json.loads(z.read(f'{stem}-attributes_metadata.json'))
+    assert list(g.columns).index('lake_cat') == list(g.columns).index('term_type') + 1
+    assert list(meta).index('lake_cat') == list(meta).index('term_type') + 1
+    marine = g.loc[g['term_type'] == '1']
+    assert len(marine) == 1
+    cat = lakes.read('06', g.index)
+    assert lakes.TERM_TYPE[int(cat[marine.index[0]])] == 2  # lake-terminating in the dataset
+    md = (build.release / cfg.CHANGES_NAME).read_text(encoding='utf-8')
+    assert 'Affects: the G product, regions 04 (' in md and '(`term_type`), not listed one by one. Patch `t053' in md
+
+
+def test_unlogged_bulk_values_fail_the_check(tmp_path, monkeypatch):
+    def apply(build):  # logs one more 9 -> 0 change of term_type than the data has
+        build.log_bulk('G', '06', 'attributes.csv', 'values of term_type 9 -> 0: test', 1)
+
+    rogue = types.SimpleNamespace(__name__='rogue', ISSUE='test', TITLE='rogue', SECTION='values', CHANGELOG='',
+                                  apply=apply)
+    monkeypatch.setattr(patches_mod, 'PATCHES', patches_mod.PATCHES + [rogue])
+    out = tmp_path / 'b'
+    assert main(['build', '--out', str(out), '--regions', '06', '--products', 'G']) == 1
+    check = pd.read_csv(out / 'report' / 'check.csv', dtype=str)
+    assert check.loc[check['status'] == 'FAIL', 'item'].tolist() == ['attributes.csv (bulk values)']
 
 
 def test_t064_match():

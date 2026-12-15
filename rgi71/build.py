@@ -10,6 +10,7 @@ Layout of a build folder:
     <root>/report/           changes.csv, changes_bulk.csv, check.csv, build.log
 """
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -149,6 +150,10 @@ class Build:
         name, issue = self._patch_ids()
         self._changes.append([name, issue, product, reg, file, key_column, str(key),
                               column, str(old), str(new)])
+
+    # description of a bulk entry for n values of a column changed from old to new without
+    # listing them: "values of <column> <old> -> <new>: ..." (see check.py)
+    VALUE_CHANGE = re.compile(r'values of (\w+) (\S+) -> (\S+): ')
 
     def log_bulk(self, product, reg, file, description, n):
         """A systematic change (e.g. all ids renamed), with the number of values."""

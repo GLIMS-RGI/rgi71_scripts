@@ -106,6 +106,13 @@ def affects(changes, bulk):
         else:
             labels = [_value_label(f, sorted(set(gf['column']))) for f, gf in g.groupby('file')]
             parts.append(f'{where}: {n:,} value{"" if n == 1 else "s"} ({"; ".join(labels)})')
+    vb = bulk.loc[bulk['description'].str.match(Build.VALUE_CHANGE)] if len(bulk) else bulk
+    if len(vb):
+        cols = sorted({Build.VALUE_CHANGE.match(d).group(1) for d in vb['description']})
+        counts = vb.groupby('region')['n'].sum().to_dict()
+        n = int(vb['n'].sum())
+        parts.append(f'{_products(vb["product"])}, {_regions(list(counts), counts)}: {n:,} '
+                     f'value{"" if n == 1 else "s"} ({_and(f"`{c}`" for c in cols)}), not listed one by one')
     if not parts:
         parts.append(f'{_products(bulk["product"])}, {_regions(bulk["region"])}')
     return 'Affects: ' + '; '.join(parts) + '.'

@@ -63,6 +63,33 @@ def split_type_changes(diffs, bulk):
     return typed, rest, entries
 
 
+# A bulk entry "values of <column> <old> -> <new>: ..." (file attributes.csv, n = number of
+# values) says that a patch changed n values of a column from <old> to <new> without listing
+# them (e.g. term_type from a published dataset, T#53). <old> is the 7.0 value and <new> the
+# 7.1 value, as the check compares them. The check accepts exactly n such differences per entry.
+VALUE_CHANGE = Build.VALUE_CHANGE
+
+
+def split_value_changes(diffs, bulk):
+    """Split cell differences of attributes.csv into those of a "values of" bulk entry and the
+    rest. Returns (explained, rest, entries, {(column, old, new): (found, logged)})."""
+    entries = bulk.loc[(bulk['file'] == 'attributes.csv') & bulk['description'].str.match(VALUE_CHANGE)]
+    logged = {}
+    for d, n in zip(entries['description'], entries['n']):
+        k = VALUE_CHANGE.match(d).groups()
+        logged[k] = logged.get(k, 0) + int(n)
+    found = dict.fromkeys(logged, 0)
+    explained, rest = [], []
+    for d in diffs:
+        k = (d[1], str(d[2]), str(d[3]))
+        if k in logged:
+            found[k] += 1
+            explained.append(d)
+        else:
+            rest.append(d)
+    return explained, rest, entries, {k: (found[k], logged[k]) for k in logged}
+
+
 # A bulk entry "new column <column>: ..." (file attributes.csv, n = number of rows) says that a
 # patch added a column. The check then accepts the column in the CSV, its .dbf field and its
 # entry in attributes_metadata.json, and compares the other columns with 7.0.
@@ -243,6 +270,12 @@ def check_region(root, product, reg):
             add('attributes.csv (types)', 'CHANGED' if ok else 'FAIL',
                 f'{len(typed)} values written with another type, same value; logged: '
                 + '; '.join(f'{r.patch}: {r.description} ({r.n})' for r in entries.itertuples()))
+        valued, diffs, ventries, counts = split_value_changes(diffs, bulk)
+        if len(ventries):
+            bad = {f'{c} {a} -> {b}': v for (c, a, b), v in counts.items() if v[0] != v[1]}
+            add('attributes.csv (bulk values)', 'FAIL' if bad else 'CHANGED',
+                (f'found/logged differ: {bad}; ' if bad else '') + f'{len(valued)} values; '
+                + '; '.join(f'{r.patch}: {r.description} ({r.n})' for r in ventries.itertuples()))
         add_explained('attributes.csv', diffs, 'attributes.csv')
 
     # 4. Side files

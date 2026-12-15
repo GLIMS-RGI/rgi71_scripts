@@ -17,11 +17,15 @@ RGI6_LINKS_MD5 = REPO_DIR / 'inputs' / 'rgi7_rgi6_links.md5'
 
 # Data received for 7.1 (phase 4), gathered by Fabien in one folder at this URL. Set
 # ADDITIONAL_DIR to a folder holding a copy of these files to run elsewhere. MD5 in inputs/.
-# - Antarctica_term_type_attributes.csv: terminus type of the region 19 glaciers (T#52),
-#   e-mail of Will Kochtitzky to the RGI (columns rgi_id with 7.0 ids, glims_id, updated_term_type).
+# - lake_terminating/: clone of GLIMS-RGI/lake_terminating (global lake-terminating glacier
+#   classification, submitted to ESSD), commit 8f0b3b6 (2026-02-11). Its dataset/csv/ files
+#   give lake_cat for every 7.0 glacier (T#52 region 19, T#53).
+# - Antarctica_term_type_attributes.csv: the region 19 table sent by Will Kochtitzky (2024),
+#   not used: the lake_terminating dataset holds a later, revised version of it (Fabien, 2026-12-15).
 ADDITIONAL_URL = 'https://cluster.klima.uni-bremen.de/~fmaussion/rgi7/rgi7_data/rgi71_additional_data/'
 ADDITIONAL_DIR = Path(os.environ.get('ADDITIONAL_DIR', PROJECT_DIR / 'rgi7_data' / 'rgi71_additional_data'))
 ADDITIONAL_MD5 = REPO_DIR / 'inputs' / 'rgi71_additional_data.md5'
+LAKES_DIR = ADDITIONAL_DIR / 'lake_terminating' / 'dataset' / 'csv'
 
 # Data of the 7.0 build (rgi7_data/, frozen, web-served at this URL). Set RGI70_DATA_DIR to a
 # folder holding a copy of the files to run elsewhere. MD5 of the files used in inputs/.
