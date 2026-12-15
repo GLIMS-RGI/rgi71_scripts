@@ -15,6 +15,14 @@ RGI6_LINKS_URL = 'https://cluster.klima.uni-bremen.de/~fmaussion/rgi7/rgi7_data/
 RGI6_LINKS_DIR = Path(os.environ.get('RGI6_LINKS_DIR', PROJECT_DIR / 'rgi7_data' / 'rgi7_rgi6_links'))
 RGI6_LINKS_MD5 = REPO_DIR / 'inputs' / 'rgi7_rgi6_links.md5'
 
+# Data received for 7.1 (phase 4), gathered by Fabien in one folder at this URL. Set
+# ADDITIONAL_DIR to a folder holding a copy of these files to run elsewhere. MD5 in inputs/.
+# - Antarctica_term_type_attributes.csv: terminus type of the region 19 glaciers (T#52),
+#   e-mail of Will Kochtitzky to the RGI (columns rgi_id with 7.0 ids, glims_id, updated_term_type).
+ADDITIONAL_URL = 'https://cluster.klima.uni-bremen.de/~fmaussion/rgi7/rgi7_data/rgi71_additional_data/'
+ADDITIONAL_DIR = Path(os.environ.get('ADDITIONAL_DIR', PROJECT_DIR / 'rgi7_data' / 'rgi71_additional_data'))
+ADDITIONAL_MD5 = REPO_DIR / 'inputs' / 'rgi71_additional_data.md5'
+
 # Aspect of the complexes of more than one glacier (T#54): OGGM's RGITOPO run of December
 # 2026 (OGGM master 373aa6c2, 2026-12-10; full log in the README.md at the top of the run),
 # one DEM per complex, files written by OGGM. On the Bremen cluster this URL is the folder below

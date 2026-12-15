@@ -100,8 +100,8 @@ def test_changelog(build):
     assert '{{' not in md and '{{' not in readme
     assert f']({cfg.CHANGES_NAME})' in readme
     logged = set(build.load_changes()['patch']) | set(build.load_bulk()['patch'])
-    # nothing to repair in 04 and 06 for these two
-    assert logged == {patches_mod.name(p) for p in patches_mod.PATCHES} - {'t066_names_encoding', 't048_valid_c'}
+    # nothing to repair in 04 and 06 for these (t052: region 19 only)
+    assert logged == {patches_mod.name(p) for p in patches_mod.PATCHES} - {'t066_names_encoding', 't048_valid_c', 't052_term_type_19'}
     for p in patches_mod.PATCHES:
         n = patches_mod.name(p)
         assert (f'### {p.TITLE}' in md) == (n in logged)
@@ -381,6 +381,36 @@ def test_t056_region_hypsometry(build):
     check = pd.read_csv(build.report / 'check.csv', dtype=str)
     rows = check.loc[check['item'].str.startswith('region-wide hypsometry')]
     assert len(rows) == 4 and (rows['status'] == 'CHANGED').all()
+
+
+def test_t052_term_type_19(tmp_path_factory):
+    import pyogrio
+    out = tmp_path_factory.mktemp('builds') / 'b19'
+    assert main(['build', '--out', str(out), '--regions', '19', '--products', 'G', '--processes', '4']) == 0
+    b = Build.open(out)
+    check = pd.read_csv(b.report / 'check.csv', dtype=str, keep_default_na=False)
+    assert (check['status'] != 'FAIL').all()
+    shp = pyogrio.read_dataframe(_shp(b, 'G', '19'), columns=['term_type'], read_geometry=False)
+    # 5 (shelf, RGI 6 code) -> 3; DEL and 9 stay 9
+    assert shp['term_type'].value_counts().to_dict() == {0: 1185, 1: 1168, 3: 237, 9: 124, 2: 28}
+    changes = pd.read_csv(b.report / 'changes.csv', dtype=str)
+    tt = changes.loc[changes['column'] == 'term_type']
+    assert len(tt) == 2618 and (tt['old'] == '9').all() and set(tt['new']) == {'0', '1', '2', '3'}
+    md = (b.release / cfg.CHANGES_NAME).read_text(encoding='utf-8')
+    assert 'Affects: the G product, region 19: 2,618 values (`term_type`).' in md
+
+
+def test_t052_read_source(tmp_path):
+    from rgi71.patches.t052_term_type_19 import read_source
+    f = tmp_path / 't.csv'
+    f.write_text('rgi_id,glims_id,updated_term_type\nA,ga,5\nB,gb,DEL\nB,gb,DEL\nC,gc,1\n')
+    assert read_source(f) == {'A': ('ga', 3), 'B': ('gb', None), 'C': ('gc', 1)}
+    f.write_text('rgi_id,glims_id,updated_term_type\nA,ga,5\nA,ga,1\n')
+    with pytest.raises(ValueError, match='two values'):
+        read_source(f)
+    f.write_text('rgi_id,glims_id,updated_term_type\nA,ga,4\n')
+    with pytest.raises(ValueError, match='unknown codes'):
+        read_source(f)
 
 
 def test_t059(build):
