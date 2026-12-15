@@ -23,6 +23,16 @@ ADDITIONAL_URL = 'https://cluster.klima.uni-bremen.de/~fmaussion/rgi7/rgi7_data/
 ADDITIONAL_DIR = Path(os.environ.get('ADDITIONAL_DIR', PROJECT_DIR / 'rgi7_data' / 'rgi71_additional_data'))
 ADDITIONAL_MD5 = REPO_DIR / 'inputs' / 'rgi71_additional_data.md5'
 
+# Data of the 7.0 build (rgi7_data/, frozen, web-served at this URL). Set RGI70_DATA_DIR to a
+# folder holding a copy of the files to run elsewhere. MD5 of the files used in inputs/.
+# - l0_support_data/Shape_Inventario_de_Glaciares.zip: Chilean national glacier inventory
+#   (DGA, the source of GLIMS submission 730), with the class CLAS_WGI (T#64)
+# - l2_sel_reg/RGI17/RGI17.*: the GLIMS outlines of region 17 used for 7.0, with the
+#   Argentinian inventory (submissions 700 and 708) and its primeclass (T#64)
+RGI70_DATA_URL = 'https://cluster.klima.uni-bremen.de/~fmaussion/rgi7/rgi7_data/'
+RGI70_DATA_DIR = Path(os.environ.get('RGI70_DATA_DIR', PROJECT_DIR / 'rgi7_data'))
+RGI70_DATA_R17_MD5 = REPO_DIR / 'inputs' / 'rgi7_data_r17_inventories.md5'
+
 # Aspect of the complexes of more than one glacier (T#54): OGGM's RGITOPO run of December
 # 2026 (OGGM master 373aa6c2, 2026-12-10; full log in the README.md at the top of the run),
 # one DEM per complex, files written by OGGM. On the Bremen cluster this URL is the folder below

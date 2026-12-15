@@ -100,8 +100,8 @@ def test_changelog(build):
     assert '{{' not in md and '{{' not in readme
     assert f']({cfg.CHANGES_NAME})' in readme
     logged = set(build.load_changes()['patch']) | set(build.load_bulk()['patch'])
-    # nothing to repair in 04 and 06 for these (t052: region 19 only)
-    assert logged == {patches_mod.name(p) for p in patches_mod.PATCHES} - {'t066_names_encoding', 't048_valid_c', 't052_term_type_19'}
+    # nothing to repair in 04 and 06 for these (t052: region 19 only, t064: 17 only)
+    assert logged == {patches_mod.name(p) for p in patches_mod.PATCHES} - {'t066_names_encoding', 't048_valid_c', 't052_term_type_19', 't064_primeclass_17'}
     for p in patches_mod.PATCHES:
         n = patches_mod.name(p)
         assert (f'### {p.TITLE}' in md) == (n in logged)
@@ -411,6 +411,30 @@ def test_t052_read_source(tmp_path):
     f.write_text('rgi_id,glims_id,updated_term_type\nA,ga,4\n')
     with pytest.raises(ValueError, match='unknown codes'):
         read_source(f)
+
+
+def test_t064_match():
+    import geopandas as gpd
+    from shapely.geometry import box
+    from rgi71.patches.t064_primeclass_17 import CRS, match
+
+    def gdf(**cols):
+        return gpd.GeoDataFrame(cols, crs=CRS)
+    km = 1000
+    g = gdf(rgi_id=['same', 'merged', 'mixed', 'piece', 'none'],
+            geometry=[box(0, 0, km, km), box(2 * km, 0, 4 * km, km), box(5 * km, 0, 7 * km, km),
+                      box(8 * km, 0, 9 * km, km), box(20 * km, 0, 21 * km, km)])
+    src = gdf(sid=range(7), src='CL', cls=[7.0, 6.0, 6.0, 5.0, 6.0, 5.0, None],
+              geometry=[box(0, 0, km, 0.95 * km),  # same outline (IoU 0.95)
+                        box(2 * km, 0, 3 * km, km), box(3 * km, 0, 4 * km, km),  # two parts, one class
+                        box(5 * km, 0, 6 * km, km), box(6 * km, 0, 7 * km, km),  # two parts, two classes
+                        box(8 * km, 0, 12 * km, km),  # 'piece' is a quarter of it
+                        box(30 * km, 0, 31 * km, km)])
+    classes, n_same, n_parts = match(g, src)
+    assert classes == {'same': 7, 'merged': 6} and (n_same, n_parts) == (1, 1)
+    src.loc[6, 'geometry'] = box(0, 0, km, km)  # a second outline of 'same' with another class
+    with pytest.raises(ValueError, match='different classes'):
+        match(g, src)
 
 
 def test_t059(build):
